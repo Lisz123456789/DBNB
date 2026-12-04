@@ -43,10 +43,10 @@ local Themes = {
     },
     Light = {
         panel = Color3.fromRGB(255, 255, 255),
-        btn = Color3.fromRGB(228, 228, 236),
-        text = Color3.fromRGB(18, 18, 22),
-        dim = Color3.fromRGB(120, 120, 132),
-        divider = Color3.fromRGB(205, 205, 215),
+        btn = Color3.fromRGB(255, 255, 255),
+        text = Color3.fromRGB(15, 15, 18),
+        dim = Color3.fromRGB(120, 120, 130),
+        divider = Color3.fromRGB(200, 200, 210),
         shadow = Color3.fromRGB(255, 255, 255),
     },
 }
@@ -211,7 +211,7 @@ local function buildWindow(win)
     island.Position = UDim2.new(0.5, 0, 0, 14)
     island.Size = UDim2.fromOffset(202, 32)
     island.BackgroundColor3 = win.Palette.panel
-    island.BackgroundTransparency = 0.25
+    island.BackgroundTransparency = 0.35
     island.BorderSizePixel = 0
     island.ZIndex = 50
     island.Active = true
@@ -424,7 +424,7 @@ local function buildWindow(win)
     searchBar.Position = UDim2.new(1, 0, 0, 0)
     searchBar.Size = UDim2.fromOffset(170, 26)
     searchBar.BackgroundColor3 = win.Palette.panel
-    searchBar.BackgroundTransparency = 0.2
+    searchBar.BackgroundTransparency = 0.45
     searchBar.BorderSizePixel = 0
     searchBar.Visible = false
     searchBar.ZIndex = 350
@@ -451,7 +451,7 @@ local function buildWindow(win)
     searchResults.Position = UDim2.new(1, 0, 0, 28)
     searchResults.Size = UDim2.fromOffset(210, 0)
     searchResults.BackgroundColor3 = win.Palette.panel
-    searchResults.BackgroundTransparency = 0.15
+    searchResults.BackgroundTransparency = 0.35
     searchResults.BorderSizePixel = 0
     searchResults.ScrollBarThickness = 2
     searchResults.CanvasSize = UDim2.fromOffset(0, 0)
@@ -469,7 +469,7 @@ local function buildWindow(win)
     colorPanel.Position = UDim2.new(1, 0, 1, 0)
     colorPanel.Size = UDim2.fromOffset(160, 26)
     colorPanel.BackgroundColor3 = win.Palette.panel
-    colorPanel.BackgroundTransparency = 0.2
+    colorPanel.BackgroundTransparency = 0.45
     colorPanel.BorderSizePixel = 0
     colorPanel.ClipsDescendants = true
     colorPanel.Visible = false
@@ -693,7 +693,7 @@ local function buildWindow(win)
     cfgPanel.Position = UDim2.fromOffset(12, 70)
     cfgPanel.Size = UDim2.fromOffset(190, 26)
     cfgPanel.BackgroundColor3 = win.Palette.panel
-    cfgPanel.BackgroundTransparency = 0.2
+    cfgPanel.BackgroundTransparency = 0.45
     cfgPanel.BorderSizePixel = 0
     cfgPanel.ClipsDescendants = true
     cfgPanel.Visible = false
@@ -950,7 +950,7 @@ local function buildWindow(win)
         p.Position = UDim2.fromOffset(x, 0)
         p.Size = UDim2.fromOffset(w, 30)
         p.BackgroundColor3 = win.Palette.panel
-        p.BackgroundTransparency = 0.25
+        p.BackgroundTransparency = 0.55
         p.BorderSizePixel = 0
         p.Text = text
         p.TextColor3 = win.Palette.text
@@ -1015,7 +1015,8 @@ local function buildWindow(win)
     function win:Notify(text)
         local toast = Instance.new("Frame")
         toast.AnchorPoint = Vector2.new(1, 1)
-        toast.Position = UDim2.new(1, -172, 1, 0)
+        local baseY = self.ColorOpen and -156 or -40
+        toast.Position = UDim2.new(1, -12, 1, baseY)
         toast.Size = UDim2.fromOffset(190, 32)
         toast.BackgroundColor3 = self.Palette.panel
         toast.BackgroundTransparency = 0.2
@@ -1038,7 +1039,7 @@ local function buildWindow(win)
         for i, t in ipairs(self.Toasts) do
             TweenService:Create(t,
                 TweenInfo.new(0.25, Enum.EasingStyle.Quint, Enum.EasingDirection.Out),
-                {Position = UDim2.new(1, -172, 1, -(i - 1) * 38)}):Play()
+                {Position = UDim2.new(1, -12, 1, baseY - (i - 1) * 38)}):Play()
         end
 
         task.delay(2.5, function()
@@ -1047,7 +1048,7 @@ local function buildWindow(win)
             end
             TweenService:Create(toast,
                 TweenInfo.new(0.4, Enum.EasingStyle.Quad, Enum.EasingDirection.In),
-                {Position = UDim2.new(1, -150, 1, toast.Position.Y.Offset), BackgroundTransparency = 1}):Play()
+                {Position = UDim2.new(1, 20, 1, toast.Position.Y.Offset), BackgroundTransparency = 1}):Play()
             TweenService:Create(label,
                 TweenInfo.new(0.4, Enum.EasingStyle.Quad, Enum.EasingDirection.In),
                 {TextTransparency = 1}):Play()
@@ -1056,7 +1057,7 @@ local function buildWindow(win)
                 for i, t in ipairs(self.Toasts) do
                     TweenService:Create(t,
                         TweenInfo.new(0.25, Enum.EasingStyle.Quint, Enum.EasingDirection.Out),
-                        {Position = UDim2.new(1, -172, 1, -(i - 1) * 38)}):Play()
+                        {Position = UDim2.new(1, -12, 1, (self.ColorOpen and -156 or -40) - (i - 1) * 38)}):Play()
                 end
             end)
         end)
@@ -1380,7 +1381,11 @@ local function buildWindow(win)
                 p.PaddingLeft = UDim.new(0, 8)
                 p.Parent = item
                 item.Activated:Connect(function()
-                    self:SelectTab(entry.tab)
+                    if entry.control and entry.control.IsToggle then
+                        entry.control:Set(not entry.control.Value)
+                    else
+                        self:SelectTab(entry.tab)
+                    end
                 end)
             end
         end
@@ -1827,10 +1832,11 @@ local function registerControl(win, control, flag)
     end
 end
 
-function Section:AddEntry(title)
+function Section:AddEntry(title, control)
     table.insert(self.Window.SearchEntries, {
         title = title,
         tab = self.Tab.Index,
+        control = control,
     })
 end
 
@@ -1919,11 +1925,12 @@ function Section:Toggle(options)
         end
     end)
 
+    control.IsToggle = true
     registerControl(win, control, options.Flag)
     if control.QuickEnabled and control.Value then
         win:AddQuick(control.QuickKey, control.QuickName, control)
     end
-    self:AddEntry(options.Title or "Toggle")
+    self:AddEntry(options.Title or "Toggle", control)
     return control
 end
 
@@ -2047,7 +2054,7 @@ function Section:Dropdown(options)
     end)
 
     registerControl(win, control, options.Flag)
-    self:AddEntry(options.Title or "Dropdown")
+    self:AddEntry(options.Title or "Dropdown", control)
     return control
 end
 
@@ -2154,7 +2161,7 @@ function Section:Slider(options)
     end)
 
     registerControl(win, control, options.Flag)
-    self:AddEntry(options.Title or "Slider")
+    self:AddEntry(options.Title or "Slider", control)
     return control
 end
 
@@ -2216,7 +2223,7 @@ function Section:Input(options)
     end)
 
     registerControl(win, control, options.Flag)
-    self:AddEntry(options.Title or "Input")
+    self:AddEntry(options.Title or "Input", control)
     return control
 end
 
@@ -2239,7 +2246,7 @@ function Section:Button(options)
         clickSound()
         if options.Callback then task.spawn(options.Callback) end
     end)
-    self:AddEntry(options.Title or "Button")
+    self:AddEntry(options.Title or "Button", nil)
     return b
 end
 
