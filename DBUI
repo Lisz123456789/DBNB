@@ -100,16 +100,16 @@ function DBUI:CreateWindow(opts)
         return s
     end
 
-    local SOUND_CLICK = { id = 876939830, pitch = 0.80, volume = 0.60 }
-    local SOUND_ON = { id = 5852470908, pitch = 1.10, volume = 0.55 }
-    local SOUND_OFF = { id = 876939830, pitch = 1.60, volume = 0.45 }
-    local SOUND_TOAST = { id = 9114302479, pitch = 1.05, volume = 0.50 }
+    local clickSoundId = 876939830
+    local toggleOnId = 5852470908
+    local toggleOffId = 876939830
+    local toastSoundId = 9114302479
 
-    local function playSound(def)
+    local function playSound(id, pitch, volume)
         local s = Instance.new("Sound")
-        s.SoundId = "rbxassetid://" .. tostring(def.id)
-        s.Volume = def.volume
-        s.PlaybackSpeed = def.pitch
+        s.SoundId = "rbxassetid://" .. tostring(id)
+        s.PlaybackSpeed = pitch
+        s.Volume = volume
         s.Parent = SoundService
         s:Play()
         task.delay(4, function()
@@ -117,9 +117,21 @@ function DBUI:CreateWindow(opts)
         end)
     end
 
-    local function clickSound() playSound(SOUND_CLICK) end
-    local function toggleSound(on) playSound(on and SOUND_ON or SOUND_OFF) end
-    local function toastSound() playSound(SOUND_TOAST) end
+    local function clickSound()
+        playSound(clickSoundId, 0.80, 0.60)
+    end
+
+    local function toggleSound(on)
+        if on then
+            playSound(toggleOnId, 1.10, 0.55)
+        else
+            playSound(toggleOffId, 1.60, 0.45)
+        end
+    end
+
+    local function toastSound()
+        playSound(toastSoundId, 1.05, 0.50)
+    end
 
     local LP = Players.LocalPlayer
     local parent = LP and LP:FindFirstChildOfClass("PlayerGui")
@@ -442,6 +454,65 @@ function DBUI:CreateWindow(opts)
     funcStack.ZIndex = 200
     funcStack.Parent = root
 
+    local toasts = {}
+
+    local function layoutToasts()
+        for i, t in ipairs(toasts) do
+            TweenService:Create(t, TweenInfo.new(0.3, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
+                Position = UDim2.new(1, -102, 1, -(i - 1) * 38),
+            }):Play()
+        end
+    end
+
+    function win:Notify(text, duration)
+        toastSound()
+        local t = Instance.new("Frame")
+        t.AnchorPoint = Vector2.new(1, 1)
+        t.Position = UDim2.new(1, -42, 1, 0)
+        t.Size = UDim2.fromOffset(190, 32)
+        t.BackgroundColor3 = C.panel
+        t.BackgroundTransparency = 1
+        t.BorderSizePixel = 0
+        t.ZIndex = 400
+        t.Parent = root
+
+        local l = Instance.new("TextLabel")
+        l.Size = UDim2.new(1, -16, 1, 0)
+        l.Position = UDim2.fromOffset(8, 0)
+        l.BackgroundTransparency = 1
+        l.Text = tostring(text or "")
+        l.TextColor3 = C.text
+        l.TextTransparency = 1
+        l.TextSize = 12
+        l.Font = FONT
+        l.TextXAlignment = Enum.TextXAlignment.Left
+        l.TextYAlignment = Enum.TextYAlignment.Center
+        l.ZIndex = 401
+        l.Parent = t
+
+        table.insert(toasts, 1, t)
+        layoutToasts()
+
+        TweenService:Create(t, TweenInfo.new(0.3), { BackgroundTransparency = 0.3 }):Play()
+        TweenService:Create(l, TweenInfo.new(0.3), { TextTransparency = 0 }):Play()
+
+        task.delay(duration or 3, function()
+            if not t.Parent then return end
+            for i, x in ipairs(toasts) do
+                if x == t then table.remove(toasts, i); break end
+            end
+            TweenService:Create(t, TweenInfo.new(0.5, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
+                Position = UDim2.new(1, -42, 1, t.Position.Y.Offset),
+                BackgroundTransparency = 1,
+            }):Play()
+            TweenService:Create(l, TweenInfo.new(0.5), { TextTransparency = 1 }):Play()
+            task.delay(0.5, function()
+                if t then t:Destroy() end
+                layoutToasts()
+            end)
+        end)
+    end
+
     local function funcIndex(flag)
         for i, v in ipairs(funcItems) do if v.flag == flag then return i end end
     end
@@ -610,6 +681,7 @@ function DBUI:CreateWindow(opts)
         b.Activated:Connect(function()
             if moved then return end
             q.active = not q.active
+            toggleSound(q.active)
             if q.active then
                 addFunc(c.Flag, c.Title)
                 TweenService:Create(q.anim, TweenInfo.new(0.25), { Transparency = 0 }):Play()
@@ -773,7 +845,6 @@ function DBUI:CreateWindow(opts)
                     hit.Parent = tr
                     hit.Activated:Connect(function()
                         win:_setControl(c, not c.Value)
-                        toggleSound(c.Value)
                     end)
                 elseif c.Type == "input" then
                     local box = Instance.new("TextBox")
@@ -1309,7 +1380,9 @@ function DBUI:CreateWindow(opts)
     end
     cToggle.Activated:Connect(function() setColor(not colorOpen, false) end)
 
-    local CONFIG_FILE = win.ConfigId .. ".json"
+    local gameKey = tostring(game.GameId) .. "_" .. tostring(game.PlaceId)
+    local CONFIG_FILE = win.ConfigId .. "_" .. gameKey .. ".json"
+
     local function persist()
         if type(writefile) ~= "function" then return end
         pcall(function()
