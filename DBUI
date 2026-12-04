@@ -43,7 +43,7 @@ local Themes = {
     },
     Light = {
         panel = Color3.fromRGB(255, 255, 255),
-        btn = Color3.fromRGB(245, 245, 248),
+        btn = Color3.fromRGB(228, 228, 236),
         text = Color3.fromRGB(18, 18, 22),
         dim = Color3.fromRGB(120, 120, 132),
         divider = Color3.fromRGB(205, 205, 215),
@@ -73,7 +73,7 @@ end
 
 function Control:Set(value)
     self.Value = value
-    if self.OnSet then self.OnSet(value) end
+    if self.OnSet then self:OnSet(value) end
     if self.Flag then
         self.Window.Flags[self.Flag] = value
     end
@@ -304,7 +304,7 @@ local function buildWindow(win)
     main.Position = UDim2.new(0.5, 0, 0.5, 0)
     main.Size = UDim2.fromOffset(480, 340)
     main.BackgroundColor3 = win.Palette.panel
-    main.BackgroundTransparency = 0.08
+    main.BackgroundTransparency = 0.2
     main.BorderSizePixel = 0
     main.Visible = false
     main.ZIndex = 10
@@ -346,22 +346,78 @@ local function buildWindow(win)
     content.Parent = main
     win.Content = content
 
-    local closeBtn = Instance.new("TextButton")
-    closeBtn.AnchorPoint = Vector2.new(1, 1)
-    closeBtn.Position = UDim2.new(1, -8, 1, -8)
-    closeBtn.Size = UDim2.fromOffset(28, 28)
-    closeBtn.BackgroundColor3 = win.Palette.btn
-    closeBtn.BackgroundTransparency = 0.35
-    closeBtn.Text = "−"
-    closeBtn.TextColor3 = win.Palette.text
-    closeBtn.TextSize = 18
-    closeBtn.Font = Enum.Font.GothamBold
-    closeBtn.AutoButtonColor = false
-    closeBtn.Parent = main
-    corner(closeBtn, 999)
-    closeBtn.Activated:Connect(function()
+    local side = Instance.new("Frame")
+    side.Position = UDim2.new(1, 6, 0, 0)
+    side.Size = UDim2.fromOffset(30, 340)
+    side.BackgroundTransparency = 1
+    side.BorderSizePixel = 0
+    side.ZIndex = 30
+    side.Parent = main
+
+    local swipeBar = Instance.new("Frame")
+    swipeBar.Size = UDim2.fromOffset(30, 302)
+    swipeBar.BackgroundColor3 = win.Palette.panel
+    swipeBar.BackgroundTransparency = 0.35
+    swipeBar.BorderSizePixel = 0
+    swipeBar.Active = true
+    swipeBar.ZIndex = 31
+    swipeBar.Parent = side
+    corner(swipeBar, 15)
+    animatedStroke(win, swipeBar, 1.5)
+
+    local swipeIcon = Instance.new("TextLabel")
+    swipeIcon.Size = UDim2.fromScale(1, 1)
+    swipeIcon.BackgroundTransparency = 1
+    swipeIcon.Text = "↑"
+    swipeIcon.TextColor3 = win.Palette.dim
+    swipeIcon.TextSize = 20
+    swipeIcon.Font = Enum.Font.GothamBold
+    swipeIcon.ZIndex = 32
+    swipeIcon.Parent = swipeBar
+
+    local minus = Instance.new("TextButton")
+    minus.Size = UDim2.fromOffset(30, 30)
+    minus.Position = UDim2.fromOffset(0, 310)
+    minus.BackgroundColor3 = win.Palette.panel
+    minus.BackgroundTransparency = 0.35
+    minus.BorderSizePixel = 0
+    minus.Text = "−"
+    minus.TextColor3 = win.Palette.text
+    minus.TextSize = 18
+    minus.Font = Enum.Font.GothamBold
+    minus.AutoButtonColor = false
+    minus.ZIndex = 31
+    minus.Parent = side
+    corner(minus, 999)
+    animatedStroke(win, minus, 1.5)
+    minus.Activated:Connect(function()
         if win.Close then win:Close() end
     end)
+
+    local swipeStartY = nil
+    swipeBar.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.Touch
+            or input.UserInputType == Enum.UserInputType.MouseButton1 then
+            swipeStartY = input.Position.Y
+        end
+    end)
+    swipeBar.InputEnded:Connect(function(input)
+        if not swipeStartY then return end
+        if input.UserInputType == Enum.UserInputType.Touch
+            or input.UserInputType == Enum.UserInputType.MouseButton1 then
+            local dy = input.Position.Y - swipeStartY
+            swipeStartY = nil
+            if dy < -30 and win.Close then win:Close() end
+        end
+    end)
+
+    win.UpdateSide = function()
+        local h = main.Size.Y.Offset
+        if h <= 0 then return end
+        side.Size = UDim2.fromOffset(30, h)
+        swipeBar.Size = UDim2.fromOffset(30, math.max(36, h - 38))
+        minus.Position = UDim2.fromOffset(0, h - 30)
+    end
 
     local searchBar = Instance.new("Frame")
     searchBar.AnchorPoint = Vector2.new(1, 0)
@@ -883,7 +939,7 @@ local function buildWindow(win)
 
     local topLayer = Instance.new("Frame")
     topLayer.AnchorPoint = Vector2.new(0.5, 0.5)
-    topLayer.Size = UDim2.fromOffset(300, 30)
+    topLayer.Size = UDim2.fromOffset(410, 30)
     topLayer.BackgroundTransparency = 1
     topLayer.Visible = false
     topLayer.Parent = root
@@ -910,11 +966,17 @@ local function buildWindow(win)
     local timePill = topPill("0:00", 0, 74)
     local fpsPill = topPill("FPS: --", 82, 90)
     local pingPill = topPill("Ping: --", 180, 110)
+    local clearPill = topPill("清理快捷按钮", 298, 112)
     win.TopPills = {
         {pill = timePill, x = 0},
         {pill = fpsPill, x = 82},
         {pill = pingPill, x = 180},
+        {pill = clearPill, x = 298},
     }
+
+    clearPill.Activated:Connect(function()
+        win:ClearQuick()
+    end)
 
     task.spawn(function()
         while task.wait(1) do
@@ -941,6 +1003,7 @@ local function buildWindow(win)
         end
         main.Size = UDim2.fromOffset(w, h)
         main.Position = UDim2.new(0.5, 0, 0.5, 0)
+        if win.UpdateSide then win.UpdateSide() end
         topLayer.Position = UDim2.new(0.5, 0, 0.5, -h / 2 - 30)
     end
     updateLayout()
@@ -997,6 +1060,283 @@ local function buildWindow(win)
                 end
             end)
         end)
+    end
+
+    win.QuickButtons = {}
+    win.FuncItems = {}
+    win.ActiveQuickDrag = nil
+    win.QuickCounter = 0
+    local FUNC_H = 46
+
+    local funcStack = Instance.new("Frame")
+    funcStack.AnchorPoint = Vector2.new(1, 0)
+    funcStack.Position = UDim2.new(1, 0, 0, 0)
+    funcStack.Size = UDim2.fromOffset(300, FUNC_H)
+    funcStack.BackgroundTransparency = 1
+    funcStack.BorderSizePixel = 0
+    funcStack.ZIndex = 200
+    funcStack.Parent = root
+
+    local function funcIndex(key)
+        for i, item in ipairs(win.FuncItems) do
+            if item.key == key then return i end
+        end
+        return nil
+    end
+
+    local function relayoutFuncs()
+        for i, item in ipairs(win.FuncItems) do
+            local y = (i - 1) * FUNC_H
+            if item.tween then item.tween:Cancel() end
+            item.tween = TweenService:Create(item.holder,
+                TweenInfo.new(0.6, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut),
+                {Position = UDim2.new(1, 0, 0, y)})
+            item.tween:Play()
+        end
+        funcStack.Size = UDim2.fromOffset(300, math.max(FUNC_H, #win.FuncItems * FUNC_H))
+    end
+
+    local function addFunc(key, name)
+        if funcIndex(key) then return end
+
+        local holder = Instance.new("Frame")
+        holder.AnchorPoint = Vector2.new(1, 0)
+        holder.Position = UDim2.new(1, 340, 0, 0)
+        holder.Size = UDim2.fromOffset(300, 34)
+        holder.BackgroundTransparency = 1
+        holder.BorderSizePixel = 0
+        holder.ZIndex = 201
+
+        local text = Instance.new("TextLabel")
+        text.Size = UDim2.new(1, -10, 1, 0)
+        text.BackgroundTransparency = 1
+        text.Text = name
+        text.TextColor3 = Color3.new(1, 1, 1)
+        text.TextSize = 20
+        text.Font = UI_FONT
+        text.TextXAlignment = Enum.TextXAlignment.Right
+        text.TextTransparency = 1
+        text.ZIndex = 201
+        text.Parent = holder
+
+        local bar = Instance.new("Frame")
+        bar.AnchorPoint = Vector2.new(1, 0.5)
+        bar.Position = UDim2.new(1, 0, 0.5, 0)
+        bar.Size = UDim2.fromOffset(3, 22)
+        bar.BackgroundColor3 = Color3.new(1, 1, 1)
+        bar.BackgroundTransparency = 1
+        bar.BorderSizePixel = 0
+        bar.ZIndex = 201
+        bar.Parent = holder
+
+        holder.Parent = funcStack
+
+        local g1 = Instance.new("UIGradient")
+        g1.Color = themeSeq(win, win.ThemeClock * 0.8)
+        g1.Parent = text
+        table.insert(win.LabelGradients, g1)
+
+        local g2 = Instance.new("UIGradient")
+        g2.Color = themeSeq(win, win.ThemeClock * 0.8)
+        g2.Rotation = 90
+        g2.Parent = bar
+        table.insert(win.LabelGradients, g2)
+
+        table.insert(win.FuncItems, 1, {key = key, holder = holder, text = text, bar = bar})
+
+        for i = 2, #win.FuncItems do
+            local item = win.FuncItems[i]
+            if item.tween then item.tween:Cancel() end
+            item.tween = TweenService:Create(item.holder,
+                TweenInfo.new(0.55, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut),
+                {Position = UDim2.new(1, 0, 0, (i - 1) * FUNC_H)})
+            item.tween:Play()
+        end
+        funcStack.Size = UDim2.fromOffset(300, math.max(FUNC_H, #win.FuncItems * FUNC_H))
+
+        local fromTop = math.random(1, 2) == 1
+        task.delay(0.55, function()
+            if not holder.Parent then return end
+            local idx = funcIndex(key)
+            if not idx then return end
+            local y = (idx - 1) * FUNC_H
+            if fromTop then
+                holder.Position = UDim2.new(1, 0, 0, y - 54)
+            else
+                holder.Position = UDim2.new(1, 340, 0, y)
+            end
+            local info = TweenInfo.new(0.9, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut)
+            TweenService:Create(holder, info, {Position = UDim2.new(1, 0, 0, y)}):Play()
+            TweenService:Create(text, info, {TextTransparency = 0}):Play()
+            TweenService:Create(bar, info, {BackgroundTransparency = 0}):Play()
+        end)
+    end
+
+    local function removeFunc(key)
+        local idx = funcIndex(key)
+        if not idx then return end
+        local item = table.remove(win.FuncItems, idx)
+        if item.tween then item.tween:Cancel() end
+        local info = TweenInfo.new(0.7, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut)
+        TweenService:Create(item.holder, info, {
+            Position = UDim2.new(1, 340, 0, item.holder.Position.Y.Offset),
+        }):Play()
+        TweenService:Create(item.text, info, {TextTransparency = 1}):Play()
+        TweenService:Create(item.bar, info, {BackgroundTransparency = 1}):Play()
+        task.delay(0.7, function()
+            if item.holder then item.holder:Destroy() end
+        end)
+        task.delay(0.2, relayoutFuncs)
+    end
+
+    local function setQuickActive(key, active)
+        local q = win.QuickButtons[key]
+        if not q then return end
+        q.active = active
+        if active then
+            addFunc(key, q.name)
+            TweenService:Create(q.animStroke, TweenInfo.new(0.3), {Transparency = 0}):Play()
+            TweenService:Create(q.staticStroke, TweenInfo.new(0.3), {Transparency = 1}):Play()
+            TweenService:Create(q.btn, TweenInfo.new(0.3), {BackgroundTransparency = 0.45}):Play()
+        else
+            removeFunc(key)
+            TweenService:Create(q.animStroke, TweenInfo.new(0.3), {Transparency = 1}):Play()
+            TweenService:Create(q.staticStroke, TweenInfo.new(0.3), {Transparency = 0.15}):Play()
+            TweenService:Create(q.btn, TweenInfo.new(0.3), {BackgroundTransparency = 0.55}):Play()
+        end
+        if q.control and q.control.QuickCallback then
+            task.spawn(q.control.QuickCallback, active)
+        end
+    end
+
+    function win:AddQuick(key, name, control)
+        if self.QuickButtons[key] then return end
+
+        local btn = Instance.new("TextButton")
+        btn.AnchorPoint = Vector2.new(0.5, 0.5)
+        btn.Position = UDim2.fromScale(0.25 + math.random() * 0.5, 0.3 + math.random() * 0.4)
+        btn.Size = UDim2.fromOffset(96, 30)
+        btn.BackgroundColor3 = self.Palette.panel
+        btn.BackgroundTransparency = 0.55
+        btn.BorderSizePixel = 0
+        btn.Text = name
+        btn.TextColor3 = self.Palette.text
+        btn.TextSize = 13
+        btn.Font = UI_FONT
+        btn.TextTruncate = Enum.TextTruncate.AtEnd
+        btn.AutoButtonColor = false
+        btn.ZIndex = 250
+        btn.Parent = self.Root
+        corner(btn, 15)
+
+        local border = Instance.new("Frame")
+        border.Size = UDim2.fromScale(1, 1)
+        border.BackgroundTransparency = 1
+        border.Parent = btn
+        corner(border, 15)
+
+        local staticStroke = Instance.new("UIStroke")
+        staticStroke.Thickness = 1.5
+        staticStroke.Color = self.Palette.dim
+        staticStroke.Transparency = 0.15
+        staticStroke.Parent = border
+
+        local animStroke = animatedStroke(self, btn, 1.5)
+        animStroke.Transparency = 1
+
+        local q = {
+            btn = btn,
+            name = name,
+            control = control,
+            active = false,
+            staticStroke = staticStroke,
+            animStroke = animStroke,
+            conns = {},
+        }
+        self.QuickButtons[key] = q
+
+        local dragging, dragInput, dragStart, startPos = false, nil, nil, nil
+        local moved = false
+        local lastDragTime = 0
+
+        btn.InputBegan:Connect(function(input)
+            if input.UserInputType == Enum.UserInputType.Touch
+                or input.UserInputType == Enum.UserInputType.MouseButton1 then
+                if win.ActiveQuickDrag and win.ActiveQuickDrag ~= key then return end
+                win.ActiveQuickDrag = key
+                dragging = true
+                dragInput = input
+                dragStart = input.Position
+                startPos = btn.Position
+                moved = false
+            end
+        end)
+
+        table.insert(q.conns, connect(UIS.InputChanged, function(input)
+            if not dragging or input ~= dragInput then return end
+            local delta
+            if input.UserInputType == Enum.UserInputType.Touch then
+                delta = input.Position - dragStart
+            elseif input.UserInputType == Enum.UserInputType.MouseMovement then
+                local cur = UIS:GetMouseLocation()
+                delta = Vector3.new(cur.X - dragStart.X, cur.Y - dragStart.Y, 0)
+            else
+                return
+            end
+            if delta.Magnitude > 8 then moved = true end
+            if moved then
+                btn.Position = UDim2.new(
+                    startPos.X.Scale, startPos.X.Offset + delta.X,
+                    startPos.Y.Scale, startPos.Y.Offset + delta.Y
+                )
+            end
+        end))
+
+        table.insert(q.conns, connect(UIS.InputEnded, function(input)
+            if not dragging or input ~= dragInput then return end
+            dragging = false
+            dragInput = nil
+            dragStart = nil
+            if win.ActiveQuickDrag == key then win.ActiveQuickDrag = nil end
+            if moved then lastDragTime = os.clock() end
+        end))
+
+        btn.Activated:Connect(function()
+            if moved then return end
+            if os.clock() - lastDragTime < 0.25 then return end
+            local cur = win.QuickButtons[key]
+            if not cur then return end
+            local newState = not cur.active
+            toggleSound(newState)
+            win:Notify(newState and "快捷按钮已开启" or "快捷按钮已关闭")
+            setQuickActive(key, newState)
+        end)
+    end
+
+    function win:RemoveQuick(key)
+        local q = self.QuickButtons[key]
+        if not q then return end
+        self.QuickButtons[key] = nil
+        removeFunc(key)
+        for _, c in ipairs(q.conns) do c:Disconnect() end
+        if self.ActiveQuickDrag == key then self.ActiveQuickDrag = nil end
+        TweenService:Create(q.btn,
+            TweenInfo.new(0.25, Enum.EasingStyle.Quint, Enum.EasingDirection.In),
+            {BackgroundTransparency = 1, TextTransparency = 1}):Play()
+        task.delay(0.25, function()
+            if q.btn then q.btn:Destroy() end
+        end)
+    end
+
+    function win:ClearQuick()
+        local list = {}
+        for _, q in pairs(self.QuickButtons) do
+            table.insert(list, q)
+        end
+        for _, q in ipairs(list) do
+            if q.control then q.control:Set(false) end
+        end
+        self:Notify("已清理快捷按钮")
     end
 
     function win:SelectTab(index)
@@ -1375,7 +1715,7 @@ function DBUI:CreateWindow(options)
         Title = options.Title or "UI",
         IntroText = options.IntroText or options.Title or "UI",
         IntroEnabled = options.Intro ~= false,
-        ThemeName = options.Theme or "Dark",
+        ThemeName = options.Theme or "Light",
         Accent = options.Accent or Color3.fromRGB(0, 140, 255),
         AccentHex = "#008CFF",
         ConfigFile = options.ConfigFile or "DBUI_Configs.json",
@@ -1502,7 +1842,12 @@ function Section:Toggle(options)
         Value = options.Default == true,
         Callback = options.Callback,
         Flag = options.Flag,
+        QuickEnabled = options.Quick ~= false,
+        QuickCallback = options.OnQuick,
+        QuickName = options.Title or "Toggle",
     })
+    win.QuickCounter += 1
+    control.QuickKey = "q" .. tostring(win.QuickCounter)
 
     local row = Instance.new("Frame")
     row.Size = UDim2.new(1, 0, 0, 28)
@@ -1553,6 +1898,13 @@ function Section:Toggle(options)
         TweenService:Create(knob,
             TweenInfo.new(0.2, Enum.EasingStyle.Quint, Enum.EasingDirection.Out),
             {Position = UDim2.fromOffset(value and 17 or 3, 3)}):Play()
+        if self.QuickEnabled then
+            if value then
+                win:AddQuick(self.QuickKey, self.QuickName, self)
+            else
+                win:RemoveQuick(self.QuickKey)
+            end
+        end
     end
 
     function control:ApplyAccent(col)
@@ -1562,9 +1914,15 @@ function Section:Toggle(options)
     hit.Activated:Connect(function()
         toggleSound(not control.Value)
         control:Set(not control.Value)
+        if control.QuickEnabled then
+            win:Notify(control.Value and "快捷键已放置" or "快捷键已移除")
+        end
     end)
 
     registerControl(win, control, options.Flag)
+    if control.QuickEnabled and control.Value then
+        win:AddQuick(control.QuickKey, control.QuickName, control)
+    end
     self:AddEntry(options.Title or "Toggle")
     return control
 end
