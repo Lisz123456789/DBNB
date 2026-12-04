@@ -1,0 +1,2325 @@
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
+local HttpService = game:GetService("HttpService")
+local Lighting = game:GetService("Lighting")
+local CoreGui = game:GetService("CoreGui")
+local SoundService = game:GetService("SoundService")
+
+local LocalPlayer = Players.LocalPlayer
+
+local DBUI = {}
+DBUI.__index = DBUI
+DBUI.Version = "2.0.0"
+
+local Element = {}
+Element.__index = Element
+
+local Tab = {}
+Tab.__index = Tab
+
+local Section = {}
+Section.__index = Section
+
+local function NewCorner(parent, radius)
+    local corner = Instance.new("UICorner")
+    corner.CornerRadius = UDim.new(0, radius or 12)
+    corner.Parent = parent
+    return corner
+end
+
+local function NewStroke(parent, color, thickness, transparency)
+    local stroke = Instance.new("UIStroke")
+    stroke.Color = color or Color3.fromRGB(255, 255, 255)
+    stroke.Thickness = thickness or 1
+    stroke.Transparency = transparency or 0.3
+    stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+    stroke.Parent = parent
+    return stroke
+end
+
+local function NewPadding(parent, left, right, top, bottom)
+    local padding = Instance.new("UIPadding")
+    padding.PaddingLeft = UDim.new(0, left or 0)
+    padding.PaddingRight = UDim.new(0, right or 0)
+    padding.PaddingTop = UDim.new(0, top or 0)
+    padding.PaddingBottom = UDim.new(0, bottom or 0)
+    padding.Parent = parent
+    return padding
+end
+
+local function Clamp(value, minimum, maximum)
+    if value < minimum then return minimum end
+    if value > maximum then return maximum end
+    return value
+end
+
+local function SanitizeName(name)
+    local result = tostring(name or "Default")
+    result = string.gsub(result, "[^%w_%-]", "_")
+    if result == "" then result = "Default" end
+    return result
+end
+
+local function ColorToHex(color)
+    return string.format("#%02X%02X%02X",
+        math.floor(color.R * 255 + 0.5),
+        math.floor(color.G * 255 + 0.5),
+        math.floor(color.B * 255 + 0.5)
+    )
+end
+
+local function HexToColor(value)
+    local hex = tostring(value or "")
+    hex = string.gsub(hex, "#", "")
+    hex = string.gsub(hex, "%s", "")
+    if #hex == 3 then
+        hex = string.rep(string.sub(hex, 1, 1), 2)
+            .. string.rep(string.sub(hex, 2, 2), 2)
+            .. string.rep(string.sub(hex, 3, 3), 2)
+    end
+    if #hex ~= 6 or not string.match(hex, "^%x+$") then
+        return nil
+    end
+    return Color3.fromRGB(
+        tonumber(string.sub(hex, 1, 2), 16),
+        tonumber(string.sub(hex, 3, 4), 16),
+        tonumber(string.sub(hex, 5, 6), 16)
+    )
+end
+
+local function DeepCopy(value)
+    if type(value) ~= "table" then
+        return value
+    end
+    local copy = {}
+    for key, item in pairs(value) do
+        copy[key] = DeepCopy(item)
+    end
+    return copy
+end
+
+local function IsSerializable(value)
+    local valueType = type(value)
+    return valueType == "string" or valueType == "number" or valueType == "boolean" or valueType == "table"
+end
+
+local function GetGuiParent()
+    local success, result = pcall(function()
+        if type(gethui) == "function" then
+            return gethui()
+        end
+        return LocalPlayer:FindFirstChildOfClass("PlayerGui")
+    end)
+    if success and result then
+        return result
+    end
+    return CoreGui
+end
+
+local function PlayClick()
+    local sound = Instance.new("Sound")
+    sound.SoundId = "rbxassetid://876939830"
+    sound.Volume = 0.35
+    sound.PlaybackSpeed = 0.9
+    sound.Parent = SoundService
+    sound:Play()
+    task.delay(3, function()
+        if sound then sound:Destroy() end
+    end)
+end
+
+local function PlayToggle(value)
+    local sound = Instance.new("Sound")
+    sound.SoundId = value and "rbxassetid://5852470908" or "rbxassetid://876939830"
+    sound.Volume = 0.35
+    sound.PlaybackSpeed = value and 1.1 or 1.5
+    sound.Parent = SoundService
+    sound:Play()
+    task.delay(3, function()
+        if sound then sound:Destroy() end
+    end)
+end
+
+function DBUI:CreateWindow(options)
+    local self = setmetatable({}, DBUI)
+    self.Options = options or {}
+    self.Title = self.Options.Title or "DBUI Window"
+    self.Subtitle = self.Options.Subtitle or self.Options.Author or "DBUI Framework"
+    self.ConfigId = self.Options.ConfigId or self.Title
+    self.ConfigFile = "DBUI_" .. SanitizeName(self.ConfigId) .. ".json"
+    self.Tabs = {}
+    self.Values = {}
+    self.Elements = {}
+    self.ElementOrder = {}
+    self.Profiles = {}
+    self.SelectedProfile = nil
+    self.CurrentTab = 1
+    self.Accent = self.Options.Accent or Color3.fromRGB(0, 140, 255)
+    self.IsOpen = false
+    self.IsDragging = false
+    self.Toasts = {}
+    self.OverlayToken = 0
+    self.CfgOpen = false
+    self.ColorOpen = false
+    self.AutoSave = self.Options.AutoSave == true
+    self:BuildWindow()
+    self:LoadConfigFile()
+    return self
+end
+
+function DBUI:Tab(options)
+    options = options or {}
+    local tabData = {
+        Title = options.Title or ("Tab " .. tostring(#self.Tabs + 1)),
+        Icon = options.Icon or "",
+        Description = options.Description or "",
+        Sections = {},
+        Index = #self.Tabs + 1,
+    }
+    table.insert(self.Tabs, tabData)
+    if self.Sidebar then
+        self:RenderSidebar()
+    end
+    return setmetatable({Window = self, Data = tabData}, Tab)
+end
+
+function Tab:Section(options)
+    options = options or {}
+    local sectionData = {
+        Title = options.Title or "",
+        Description = options.Description or options.Desc or "",
+        Icon = options.Icon or "",
+        Elements = {},
+        Tab = self.Data,
+        Collapsed = false,
+    }
+    table.insert(self.Data.Sections, sectionData)
+    if self.Window.Tabs[self.Window.CurrentTab] == self.Data then
+        self.Window:RenderTab()
+    end
+    return setmetatable({
+        Window = self.Window,
+        Data = sectionData,
+        TabData = self.Data,
+    }, Section)
+end
+
+function Section:Create(kind, options)
+    return self.Window:CreateElement(kind, options or {}, self.Data, self.TabData)
+end
+
+function Section:Toggle(options)
+    return self:Create("Toggle", options)
+end
+
+function Section:Input(options)
+    return self:Create("Input", options)
+end
+
+function Section:TextArea(options)
+    return self:Create("TextArea", options)
+end
+
+function Section:Slider(options)
+    return self:Create("Slider", options)
+end
+
+function Section:Dropdown(options)
+    return self:Create("Dropdown", options)
+end
+
+function Section:MultiDropdown(options)
+    return self:Create("MultiDropdown", options)
+end
+
+function Section:Keybind(options)
+    return self:Create("Keybind", options)
+end
+
+function Section:ColorPicker(options)
+    return self:Create("ColorPicker", options)
+end
+
+function Section:Button(options)
+    return self:Create("Button", options)
+end
+
+function Section:Paragraph(options)
+    return self:Create("Paragraph", options)
+end
+
+function Section:Label(options)
+    return self:Create("Label", options)
+end
+
+function Section:Divider(options)
+    return self:Create("Divider", options)
+end
+
+function Section:Space(options)
+    return self:Create("Space", options)
+end
+
+function Section:Progress(options)
+    return self:Create("Progress", options)
+end
+
+function Element:Get()
+    return self.Window.Values[self.Flag]
+end
+
+function Element:Set(value)
+    self.Window:SetValue(self.Flag, value, true)
+end
+
+function Element:Destroy()
+    if self.Row then
+        self.Row:Destroy()
+    end
+    self.Window.Elements[self.Flag] = nil
+end
+
+function DBUI:CreateElement(kind, options, sectionData, tabData)
+    local autoFlag = SanitizeName(tabData.Title)
+        .. "_" .. SanitizeName(sectionData.Title)
+        .. "_" .. tostring(#self.ElementOrder + 1)
+
+    local flag = options.Flag or autoFlag
+    local defaultValue = options.Value
+
+    if kind == "Toggle" then
+        if defaultValue == nil then defaultValue = false end
+    elseif kind == "Input" or kind == "TextArea" then
+        if defaultValue == nil then defaultValue = "" end
+    elseif kind == "Slider" then
+        if defaultValue == nil then defaultValue = options.Min or 0 end
+    elseif kind == "Dropdown" then
+        if defaultValue == nil then
+            defaultValue = options.Options and options.Options[1] or ""
+        end
+    elseif kind == "MultiDropdown" then
+        if type(defaultValue) ~= "table" then defaultValue = {} end
+    elseif kind == "Keybind" then
+        if defaultValue == nil then defaultValue = "F" end
+    elseif kind == "ColorPicker" then
+        if defaultValue == nil then defaultValue = "#008CFF" end
+    elseif kind == "Progress" then
+        if defaultValue == nil then defaultValue = 0 end
+    end
+
+    local element = setmetatable({
+        Window = self,
+        Kind = kind,
+        Options = options,
+        Flag = flag,
+        Tab = tabData,
+        Section = sectionData,
+        CreatedAt = os.clock(),
+    }, Element)
+
+    self.Elements[flag] = element
+    self.Values[flag] = DeepCopy(defaultValue)
+    table.insert(self.ElementOrder, element)
+    table.insert(sectionData.Elements, element)
+
+    if self.Content and self.Tabs[self.CurrentTab] == tabData then
+        self:RenderTab()
+    end
+    return element
+end
+
+function DBUI:SetValue(flag, value, silent)
+    self.Values[flag] = DeepCopy(value)
+    local element = self.Elements[flag]
+    if element and element.SetUI then
+        element.SetUI(self.Values[flag])
+    end
+    if not silent and element and element.Options.Callback then
+        task.spawn(element.Options.Callback, self.Values[flag])
+    end
+    if self.AutoSave and self.SelectedProfile then
+        self:SaveCurrentToProfile(self.SelectedProfile, true)
+    end
+end
+
+function DBUI:GetValue(flag)
+    return self.Values[flag]
+end
+
+function DBUI:SetFlag(flag, value)
+    self:SetValue(flag, value, false)
+end
+
+function DBUI:SetAccent(color, silent)
+    self.Accent = color or self.Accent
+    self:ApplyAccent()
+    if not silent then
+        self:RenderTab()
+    end
+end
+
+function DBUI:ApplyAccent()
+    for _, element in pairs(self.Elements) do
+        if element.SetUI and (element.Kind == "Toggle" or element.Kind == "Slider") then
+            element.SetUI(self.Values[element.Flag])
+        end
+    end
+    if self.IslandStroke then
+        self.IslandStroke.Color = self.Accent
+    end
+    if self.HexBox then
+        self.HexBox.Text = ColorToHex(self.Accent)
+    end
+end
+
+function DBUI:BuildWindow()
+    local guiParent = GetGuiParent()
+    local old = guiParent:FindFirstChild("DBUI_" .. SanitizeName(self.ConfigId))
+    if old then old:Destroy() end
+
+    local screen = Instance.new("ScreenGui")
+    screen.Name = "DBUI_" .. SanitizeName(self.ConfigId)
+    screen.ResetOnSpawn = false
+    screen.IgnoreGuiInset = true
+    screen.DisplayOrder = 100
+    screen.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+    screen.Parent = guiParent
+    self.Screen = screen
+
+    local root = Instance.new("Frame")
+    root.Name = "Root"
+    root.Size = UDim2.fromScale(1, 1)
+    root.BackgroundTransparency = 1
+    root.BorderSizePixel = 0
+    root.Parent = screen
+    self.Root = root
+
+    local vignette = Instance.new("Frame")
+    vignette.Name = "Vignette"
+    vignette.Size = UDim2.fromScale(1, 1)
+    vignette.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+    vignette.BackgroundTransparency = 1
+    vignette.BorderSizePixel = 0
+    vignette.Visible = false
+    vignette.Active = false
+    vignette.ZIndex = 1
+    vignette.Parent = root
+    self.Vignette = vignette
+
+    local island = Instance.new("TextButton")
+    island.Name = "Island"
+    island.AnchorPoint = Vector2.new(0.5, 0)
+    island.Position = UDim2.new(0.5, 0, 0, 12)
+    island.Size = UDim2.fromOffset(280, 36)
+    island.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+    island.BackgroundTransparency = 0.08
+    island.BorderSizePixel = 0
+    island.Text = self.Title
+    island.TextColor3 = Color3.fromRGB(15, 15, 18)
+    island.TextSize = 14
+    island.Font = Enum.Font.GothamMedium
+    island.AutoButtonColor = false
+    island.ZIndex = 50
+    island.Parent = root
+    NewCorner(island, 18)
+    self.Island = island
+    self.IslandStroke = NewStroke(island, self.Accent, 1.5, 0.1)
+
+    local main = Instance.new("Frame")
+    main.Name = "Main"
+    main.AnchorPoint = Vector2.new(0.5, 0)
+    main.Position = UDim2.new(0.5, 0, 0, 60)
+    main.Size = UDim2.fromOffset(700, 420)
+    main.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+    main.BackgroundTransparency = 0.06
+    main.BorderSizePixel = 0
+    main.Visible = false
+    main.ClipsDescendants = false
+    main.ZIndex = 10
+    main.Parent = root
+    NewCorner(main, 22)
+    NewStroke(main, Color3.fromRGB(220, 220, 230), 1, 0.2)
+    self.Main = main
+
+    local header = Instance.new("Frame")
+    header.Name = "Header"
+    header.Size = UDim2.new(1, 0, 0, 46)
+    header.BackgroundTransparency = 1
+    header.Active = true
+    header.Parent = main
+    self.Header = header
+
+    local brand = Instance.new("TextLabel")
+    brand.Position = UDim2.fromOffset(18, 13)
+    brand.Size = UDim2.new(1, -300, 0, 20)
+    brand.BackgroundTransparency = 1
+    brand.Text = self.Title
+    brand.TextColor3 = Color3.fromRGB(15, 15, 18)
+    brand.TextSize = 17
+    brand.Font = Enum.Font.GothamBold
+    brand.TextXAlignment = Enum.TextXAlignment.Left
+    brand.Parent = header
+
+    local subtitle = Instance.new("TextLabel")
+    subtitle.Position = UDim2.fromOffset(18, 31)
+    subtitle.Size = UDim2.new(1, -300, 0, 12)
+    subtitle.BackgroundTransparency = 1
+    subtitle.Text = self.Subtitle
+    subtitle.TextColor3 = Color3.fromRGB(125, 125, 135)
+    subtitle.TextSize = 9
+    subtitle.Font = Enum.Font.Gotham
+    subtitle.TextXAlignment = Enum.TextXAlignment.Left
+    subtitle.Parent = header
+
+    local minimize = Instance.new("TextButton")
+    minimize.AnchorPoint = Vector2.new(1, 0.5)
+    minimize.Position = UDim2.new(1, -14, 0.5, 0)
+    minimize.Size = UDim2.fromOffset(32, 32)
+    minimize.BackgroundColor3 = Color3.fromRGB(245, 245, 248)
+    minimize.BackgroundTransparency = 0.1
+    minimize.BorderSizePixel = 0
+    minimize.Text = "−"
+    minimize.TextColor3 = Color3.fromRGB(30, 30, 36)
+    minimize.TextSize = 18
+    minimize.Font = Enum.Font.GothamBold
+    minimize.AutoButtonColor = false
+    minimize.Parent = header
+    NewCorner(minimize, 16)
+    minimize.Activated:Connect(function()
+        self:Close()
+    end)
+
+    local sidebar = Instance.new("ScrollingFrame")
+    sidebar.Name = "Sidebar"
+    sidebar.Position = UDim2.fromOffset(12, 52)
+    sidebar.Size = UDim2.new(0, 150, 1, -64)
+    sidebar.BackgroundTransparency = 1
+    sidebar.BorderSizePixel = 0
+    sidebar.ScrollBarThickness = 2
+    sidebar.ScrollBarImageColor3 = Color3.fromRGB(205, 205, 215)
+    sidebar.CanvasSize = UDim2.fromOffset(0, 0)
+    sidebar.AutomaticCanvasSize = Enum.AutomaticSize.Y
+    sidebar.ScrollingEnabled = true
+    sidebar.Parent = main
+    self.Sidebar = sidebar
+
+    local sidebarLayout = Instance.new("UIListLayout")
+    sidebarLayout.SortOrder = Enum.SortOrder.LayoutOrder
+    sidebarLayout.Padding = UDim.new(0, 5)
+    sidebarLayout.Parent = sidebar
+    self.SidebarLayout = sidebarLayout
+
+    local content = Instance.new("ScrollingFrame")
+    content.Name = "Content"
+    content.Position = UDim2.fromOffset(174, 52)
+    content.Size = UDim2.new(1, -186, 1, -64)
+    content.BackgroundTransparency = 1
+    content.BorderSizePixel = 0
+    content.ScrollBarThickness = 2
+    content.ScrollBarImageColor3 = Color3.fromRGB(205, 205, 215)
+    content.CanvasSize = UDim2.fromOffset(0, 0)
+    content.AutomaticCanvasSize = Enum.AutomaticSize.Y
+    content.ScrollingEnabled = true
+    content.Parent = main
+    self.Content = content
+
+    local contentLayout = Instance.new("UIListLayout")
+    contentLayout.SortOrder = Enum.SortOrder.LayoutOrder
+    contentLayout.Padding = UDim.new(0, 12)
+    contentLayout.Parent = content
+    self.ContentLayout = contentLayout
+
+    local profile = Instance.new("Frame")
+    profile.AnchorPoint = Vector2.new(0, 1)
+    profile.Position = UDim2.new(0, 14, 1, -12)
+    profile.Size = UDim2.fromOffset(220, 34)
+    profile.BackgroundTransparency = 1
+    profile.ClipsDescendants = true
+    profile.Parent = main
+
+    local avatar = Instance.new("ImageLabel")
+    avatar.Size = UDim2.fromOffset(28, 28)
+    avatar.BackgroundColor3 = Color3.fromRGB(240, 240, 245)
+    avatar.BackgroundTransparency = 0.2
+    avatar.BorderSizePixel = 0
+    avatar.Parent = profile
+    NewCorner(avatar, 999)
+    pcall(function()
+        avatar.Image = Players:GetUserThumbnailAsync(
+            LocalPlayer.UserId,
+            Enum.ThumbnailType.HeadShot,
+            Enum.ThumbnailSize.Size100x100
+        )
+    end)
+
+    local userName = Instance.new("TextLabel")
+    userName.Position = UDim2.fromOffset(36, 0)
+    userName.Size = UDim2.fromOffset(180, 15)
+    userName.BackgroundTransparency = 1
+    userName.Text = "@" .. LocalPlayer.Name
+    userName.TextColor3 = Color3.fromRGB(25, 25, 30)
+    userName.TextSize = 11
+    userName.Font = Enum.Font.GothamMedium
+    userName.TextXAlignment = Enum.TextXAlignment.Left
+    userName.TextTruncate = Enum.TextTruncate.AtEnd
+    userName.Parent = profile
+
+    local accountAge = Instance.new("TextLabel")
+    accountAge.Position = UDim2.fromOffset(36, 16)
+    accountAge.Size = UDim2.fromOffset(180, 13)
+    accountAge.BackgroundTransparency = 1
+    accountAge.Text = "注册: " .. os.date("%Y-%m-%d", os.time() - LocalPlayer.AccountAge * 86400)
+    accountAge.TextColor3 = Color3.fromRGB(130, 130, 140)
+    accountAge.TextSize = 9
+    accountAge.Font = Enum.Font.Gotham
+    accountAge.TextXAlignment = Enum.TextXAlignment.Left
+    accountAge.TextTruncate = Enum.TextTruncate.AtEnd
+    accountAge.Parent = profile
+
+    island.Activated:Connect(function()
+        if self.IsOpen then
+            self:Close()
+        else
+            self:Open()
+        end
+    end)
+
+    self:BuildSearch()
+    self:BuildConfigPanel()
+    self:BuildColorPanel()
+    self:BuildNotifications()
+
+    task.delay(0.3, function()
+        self:RenderSidebar()
+        self:RenderTab()
+    end)
+end
+
+function DBUI:RenderSidebar()
+    if not self.Sidebar then return end
+    for _, child in ipairs(self.Sidebar:GetChildren()) do
+        if child:IsA("TextButton") then
+            child:Destroy()
+        end
+    end
+
+    for index, tabData in ipairs(self.Tabs) do
+        local button = Instance.new("TextButton")
+        button.Size = UDim2.new(1, 0, 0, 32)
+        button.BackgroundColor3 = (index == self.CurrentTab) and self.Accent or Color3.fromRGB(255, 255, 255)
+        button.BackgroundTransparency = (index == self.CurrentTab) and 0.78 or 1
+        button.BorderSizePixel = 0
+        button.Text = tabData.Title
+        button.TextColor3 = (index == self.CurrentTab)
+            and Color3.fromRGB(15, 15, 18)
+            or Color3.fromRGB(95, 95, 105)
+        button.TextSize = 12
+        button.Font = Enum.Font.GothamMedium
+        button.AutoButtonColor = false
+        button.LayoutOrder = index
+        button.Parent = self.Sidebar
+        NewCorner(button, 10)
+
+        local pad = NewPadding(button, 10, 10, 0, 0)
+
+        button.Activated:Connect(function()
+            PlayClick()
+            self:SelectTab(index)
+        end)
+    end
+end
+
+function DBUI:SelectTab(index)
+    if not self.Tabs[index] then return end
+    self.CurrentTab = index
+    self:RenderSidebar()
+    self:RenderTab()
+end
+
+function DBUI:RenderTab()
+    if not self.Content then return end
+    local tabData = self.Tabs[self.CurrentTab]
+    if not tabData then return end
+
+    for _, child in ipairs(self.Content:GetChildren()) do
+        if child:IsA("Frame") then
+            child:Destroy()
+        end
+    end
+
+    for sectionIndex, sectionData in ipairs(tabData.Sections) do
+        local sectionFrame = Instance.new("Frame")
+        sectionFrame.Name = "Section_" .. tostring(sectionIndex)
+        sectionFrame.Size = UDim2.new(1, -2, 0, 0)
+        sectionFrame.AutomaticSize = Enum.AutomaticSize.Y
+        sectionFrame.BackgroundTransparency = 1
+        sectionFrame.BorderSizePixel = 0
+        sectionFrame.Parent = self.Content
+
+        local sectionLayout = Instance.new("UIListLayout")
+        sectionLayout.SortOrder = Enum.SortOrder.LayoutOrder
+        sectionLayout.Padding = UDim.new(0, 6)
+        sectionLayout.Parent = sectionFrame
+
+        if sectionData.Title ~= "" then
+            local heading = Instance.new("TextButton")
+            heading.Size = UDim2.new(1, 0, 0, 22)
+            heading.BackgroundColor3 = Color3.fromRGB(248, 248, 250)
+            heading.BackgroundTransparency = 0.4
+            heading.BorderSizePixel = 0
+            heading.Text = (sectionData.Collapsed and "▶  " or "▼  ") .. sectionData.Title
+            heading.TextColor3 = Color3.fromRGB(35, 35, 42)
+            heading.TextSize = 12
+            heading.Font = Enum.Font.GothamBold
+            heading.TextXAlignment = Enum.TextXAlignment.Left
+            heading.AutoButtonColor = false
+            heading.Parent = sectionFrame
+            NewCorner(heading, 8)
+            NewPadding(heading, 8, 8, 0, 0)
+
+            heading.Activated:Connect(function()
+                sectionData.Collapsed = not sectionData.Collapsed
+                self:RenderTab()
+            end)
+        end
+
+        if not sectionData.Collapsed then
+            for _, element in ipairs(sectionData.Elements) do
+                self:BuildElement(element, sectionFrame)
+            end
+        end
+    end
+end
+
+function DBUI:MakeRow(parent, height)
+    local row = Instance.new("Frame")
+    row.Size = UDim2.new(1, 0, 0, height or 36)
+    row.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+    row.BackgroundTransparency = 0.36
+    row.BorderSizePixel = 0
+    row.Parent = parent
+    NewCorner(row, 10)
+    return row
+end
+
+function DBUI:MakeElementLabel(row, title, desc)
+    local label = Instance.new("TextLabel")
+    label.Position = UDim2.fromOffset(10, desc and 3 or 0)
+    label.Size = UDim2.new(1, -190, 0, desc and 15 or 36)
+    label.BackgroundTransparency = 1
+    label.Text = title or ""
+    label.TextColor3 = Color3.fromRGB(25, 25, 30)
+    label.TextSize = 12
+    label.Font = Enum.Font.GothamMedium
+    label.TextXAlignment = Enum.TextXAlignment.Left
+    label.TextTruncate = Enum.TextTruncate.AtEnd
+    label.Parent = row
+
+    if desc and desc ~= "" then
+        local description = Instance.new("TextLabel")
+        description.Position = UDim2.fromOffset(10, 18)
+        description.Size = UDim2.new(1, -190, 0, 13)
+        description.BackgroundTransparency = 1
+        description.Text = desc
+        description.TextColor3 = Color3.fromRGB(125, 125, 135)
+        description.TextSize = 9
+        description.Font = Enum.Font.Gotham
+        description.TextXAlignment = Enum.TextXAlignment.Left
+        description.TextTruncate = Enum.TextTruncate.AtEnd
+        description.Parent = row
+    end
+
+    return label
+end
+
+function DBUI:BuildElement(element, parent)
+    local kind = element.Kind
+    local options = element.Options
+
+    if kind == "Paragraph" then
+        local row = self:MakeRow(parent, 62)
+        self:MakeElementLabel(row, options.Title or "Paragraph", options.Desc or "")
+        element.Row = row
+        return
+    end
+
+    if kind == "Label" then
+        local label = Instance.new("TextLabel")
+        label.Size = UDim2.new(1, 0, 0, 26)
+        label.BackgroundTransparency = 1
+        label.Text = options.Title or options.Text or ""
+        label.TextColor3 = options.Color or Color3.fromRGB(35, 35, 42)
+        label.TextSize = options.Size or 12
+        label.Font = Enum.Font.GothamMedium
+        label.TextXAlignment = Enum.TextXAlignment.Left
+        label.TextWrapped = true
+        label.Parent = parent
+        element.Row = label
+        return
+    end
+
+    if kind == "Divider" then
+        local holder = Instance.new("Frame")
+        holder.Size = UDim2.new(1, 0, 0, 18)
+        holder.BackgroundTransparency = 1
+        holder.Parent = parent
+        local line = Instance.new("Frame")
+        line.AnchorPoint = Vector2.new(0.5, 0.5)
+        line.Position = UDim2.fromScale(0.5, 0.5)
+        line.Size = UDim2.new(1, 0, 0, 1)
+        line.BackgroundColor3 = options.Color or Color3.fromRGB(210, 210, 220)
+        line.BackgroundTransparency = 0.25
+        line.BorderSizePixel = 0
+        line.Parent = holder
+        element.Row = holder
+        return
+    end
+
+    if kind == "Space" then
+        local space = Instance.new("Frame")
+        space.Size = UDim2.new(1, 0, 0, options.Height or 10)
+        space.BackgroundTransparency = 1
+        space.Parent = parent
+        element.Row = space
+        return
+    end
+
+    if kind == "Button" then
+        local button = Instance.new("TextButton")
+        button.Size = UDim2.new(1, 0, 0, 34)
+        button.BackgroundColor3 = options.Color or self.Accent
+        button.BackgroundTransparency = 0.12
+        button.BorderSizePixel = 0
+        button.Text = options.Title or "Button"
+        button.TextColor3 = Color3.fromRGB(255, 255, 255)
+        button.TextSize = 12
+        button.Font = Enum.Font.GothamBold
+        button.AutoButtonColor = false
+        button.Parent = parent
+        NewCorner(button, 10)
+        button.Activated:Connect(function()
+            PlayClick()
+            if options.Callback then
+                task.spawn(options.Callback)
+            end
+        end)
+        element.Row = button
+        return
+    end
+
+    local row = self:MakeRow(parent, 36)
+    element.Row = row
+    self:MakeElementLabel(row, options.Title or kind, options.Desc)
+
+    if kind == "Toggle" then
+        local track = Instance.new("Frame")
+        track.AnchorPoint = Vector2.new(1, 0.5)
+        track.Position = UDim2.new(1, -10, 0.5, 0)
+        track.Size = UDim2.fromOffset(38, 20)
+        track.BackgroundColor3 = self.Values[element.Flag] and self.Accent or Color3.fromRGB(212, 212, 222)
+        track.BackgroundTransparency = 0.08
+        track.BorderSizePixel = 0
+        track.Parent = row
+        NewCorner(track, 10)
+
+        local knob = Instance.new("Frame")
+        knob.Size = UDim2.fromOffset(14, 14)
+        knob.Position = UDim2.fromOffset(self.Values[element.Flag] and 21 or 3, 3)
+        knob.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+        knob.BorderSizePixel = 0
+        knob.Parent = track
+        NewCorner(knob, 999)
+
+        local hit = Instance.new("TextButton")
+        hit.Size = UDim2.fromScale(1, 1)
+        hit.BackgroundTransparency = 1
+        hit.Text = ""
+        hit.AutoButtonColor = false
+        hit.Parent = track
+
+        element.SetUI = function(value)
+            TweenService:Create(track, TweenInfo.new(0.18), {
+                BackgroundColor3 = value and self.Accent or Color3.fromRGB(212, 212, 222),
+            }):Play()
+            TweenService:Create(knob, TweenInfo.new(0.18, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
+                Position = UDim2.fromOffset(value and 21 or 3, 3),
+            }):Play()
+        end
+
+        hit.Activated:Connect(function()
+            local value = not self.Values[element.Flag]
+            PlayToggle(value)
+            self:SetValue(element.Flag, value, false)
+        end)
+    elseif kind == "Input" then
+        local box = Instance.new("TextBox")
+        box.AnchorPoint = Vector2.new(1, 0.5)
+        box.Position = UDim2.new(1, -10, 0.5, 0)
+        box.Size = UDim2.fromOffset(170, 22)
+        box.BackgroundColor3 = Color3.fromRGB(246, 246, 249)
+        box.BorderSizePixel = 0
+        box.Text = tostring(self.Values[element.Flag] or "")
+        box.PlaceholderText = options.Placeholder or "Input..."
+        box.PlaceholderColor3 = Color3.fromRGB(140, 140, 150)
+        box.TextColor3 = Color3.fromRGB(20, 20, 25)
+        box.TextSize = 11
+        box.Font = Enum.Font.Gotham
+        box.ClearTextOnFocus = false
+        box.TextXAlignment = Enum.TextXAlignment.Left
+        box.Parent = row
+        NewCorner(box, 8)
+        NewPadding(box, 7, 7, 0, 0)
+
+        element.SetUI = function(value)
+            if box.Text ~= tostring(value) then
+                box.Text = tostring(value)
+            end
+        end
+
+        box:GetPropertyChangedSignal("Text"):Connect(function()
+            self.Values[element.Flag] = box.Text
+            if options.Callback then
+                task.spawn(options.Callback, box.Text)
+            end
+        end)
+    elseif kind == "TextArea" then
+        local box = Instance.new("TextBox")
+        box.AnchorPoint = Vector2.new(1, 0.5)
+        box.Position = UDim2.new(1, -10, 0.5, 0)
+        box.Size = UDim2.fromOffset(170, 58)
+        box.BackgroundColor3 = Color3.fromRGB(246, 246, 249)
+        box.BorderSizePixel = 0
+        box.Text = tostring(self.Values[element.Flag] or "")
+        box.PlaceholderText = options.Placeholder or "Type here..."
+        box.PlaceholderColor3 = Color3.fromRGB(140, 140, 150)
+        box.TextColor3 = Color3.fromRGB(20, 20, 25)
+        box.TextSize = 11
+        box.Font = Enum.Font.Gotham
+        box.ClearTextOnFocus = false
+        box.TextXAlignment = Enum.TextXAlignment.Left
+        box.TextYAlignment = Enum.TextYAlignment.Top
+        box.MultiLine = true
+        box.Parent = row
+        row.Size = UDim2.new(1, 0, 0, 68)
+        NewCorner(box, 8)
+        NewPadding(box, 7, 7, 5, 5)
+
+        element.SetUI = function(value)
+            box.Text = tostring(value)
+        end
+
+        box:GetPropertyChangedSignal("Text"):Connect(function()
+            self.Values[element.Flag] = box.Text
+            if options.Callback then
+                task.spawn(options.Callback, box.Text)
+            end
+        end)
+    elseif kind == "Slider" then
+        local minimum = options.Min or 0
+        local maximum = options.Max or 100
+        local suffix = options.Suffix or ""
+
+        local number = Instance.new("TextLabel")
+        number.AnchorPoint = Vector2.new(1, 0.5)
+        number.Position = UDim2.new(1, -128, 0.5, 0)
+        number.Size = UDim2.fromOffset(38, 20)
+        number.BackgroundTransparency = 1
+        number.Text = tostring(self.Values[element.Flag]) .. suffix
+        number.TextColor3 = Color3.fromRGB(25, 25, 30)
+        number.TextSize = 10
+        number.Font = Enum.Font.GothamMedium
+        number.Parent = row
+
+        local track = Instance.new("Frame")
+        track.AnchorPoint = Vector2.new(1, 0.5)
+        track.Position = UDim2.new(1, -10, 0.5, 0)
+        track.Size = UDim2.fromOffset(110, 5)
+        track.BackgroundColor3 = Color3.fromRGB(214, 214, 224)
+        track.BorderSizePixel = 0
+        track.Parent = row
+        NewCorner(track, 4)
+
+        local fill = Instance.new("Frame")
+        fill.Size = UDim2.fromScale((self.Values[element.Flag] - minimum) / (maximum - minimum), 1)
+        fill.BackgroundColor3 = self.Accent
+        fill.BorderSizePixel = 0
+        fill.Parent = track
+        NewCorner(fill, 4)
+
+        local knob = Instance.new("Frame")
+        knob.AnchorPoint = Vector2.new(0.5, 0.5)
+        knob.Position = UDim2.fromScale((self.Values[element.Flag] - minimum) / (maximum - minimum), 0.5)
+        knob.Size = UDim2.fromOffset(12, 12)
+        knob.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+        knob.BorderSizePixel = 0
+        knob.Parent = track
+        NewCorner(knob, 999)
+        NewStroke(knob, self.Accent, 1, 0.2)
+
+        local hit = Instance.new("TextButton")
+        hit.AnchorPoint = Vector2.new(1, 0.5)
+        hit.Position = UDim2.new(1, -2, 0.5, 0)
+        hit.Size = UDim2.fromOffset(130, 26)
+        hit.BackgroundTransparency = 1
+        hit.Text = ""
+        hit.AutoButtonColor = false
+        hit.Parent = row
+
+        local dragging = false
+
+        local function apply(value)
+            value = Clamp(value, minimum, maximum)
+            self.Values[element.Flag] = value
+            number.Text = tostring(math.floor(value + 0.5)) .. suffix
+            local relative = (value - minimum) / (maximum - minimum)
+            fill.Size = UDim2.fromScale(relative, 1)
+            knob.Position = UDim2.fromScale(relative, 0.5)
+            if options.Callback then
+                task.spawn(options.Callback, value)
+            end
+        end
+
+        element.SetUI = function(value)
+            value = tonumber(value) or minimum
+            self.Values[element.Flag] = value
+            number.Text = tostring(math.floor(value + 0.5)) .. suffix
+            local relative = (value - minimum) / (maximum - minimum)
+            fill.Size = UDim2.fromScale(relative, 1)
+            knob.Position = UDim2.fromScale(relative, 0.5)
+        end
+
+        hit.InputBegan:Connect(function(input)
+            if input.UserInputType == Enum.UserInputType.Touch
+                or input.UserInputType == Enum.UserInputType.MouseButton1 then
+                dragging = true
+                local relative = (input.Position.X - track.AbsolutePosition.X) / track.AbsoluteSize.X
+                apply(minimum + Clamp(relative, 0, 1) * (maximum - minimum))
+            end
+        end)
+
+        UserInputService.InputChanged:Connect(function(input)
+            if not dragging then return end
+            local x
+            if input.UserInputType == Enum.UserInputType.Touch then
+                x = input.Position.X
+            elseif input.UserInputType == Enum.UserInputType.MouseMovement then
+                x = UserInputService:GetMouseLocation().X
+            else
+                return
+            end
+            local relative = (x - track.AbsolutePosition.X) / track.AbsoluteSize.X
+            apply(minimum + Clamp(relative, 0, 1) * (maximum - minimum))
+        end)
+
+        UserInputService.InputEnded:Connect(function(input)
+            if input.UserInputType == Enum.UserInputType.Touch
+                or input.UserInputType == Enum.UserInputType.MouseButton1 then
+                dragging = false
+            end
+        end)
+    elseif kind == "Dropdown" then
+        local optionsList = options.Options or {}
+        local field = Instance.new("TextButton")
+        field.AnchorPoint = Vector2.new(1, 0.5)
+        field.Position = UDim2.new(1, -10, 0.5, 0)
+        field.Size = UDim2.fromOffset(150, 22)
+        field.BackgroundColor3 = Color3.fromRGB(246, 246, 249)
+        field.BorderSizePixel = 0
+        field.Text = tostring(self.Values[element.Flag] or "")
+        field.TextColor3 = Color3.fromRGB(25, 25, 30)
+        field.TextSize = 11
+        field.Font = Enum.Font.Gotham
+        field.TextXAlignment = Enum.TextXAlignment.Left
+        field.AutoButtonColor = false
+        field.Parent = row
+        NewCorner(field, 8)
+        NewPadding(field, 7, 22, 0, 0)
+
+        local arrow = Instance.new("TextLabel")
+        arrow.AnchorPoint = Vector2.new(1, 0.5)
+        arrow.Position = UDim2.new(1, -4, 0.5, 0)
+        arrow.Size = UDim2.fromOffset(18, 18)
+        arrow.BackgroundTransparency = 1
+        arrow.Text = "▼"
+        arrow.TextColor3 = Color3.fromRGB(120, 120, 130)
+        arrow.TextSize = 13
+        arrow.Font = Enum.Font.GothamBold
+        arrow.Parent = field
+
+        local holder = Instance.new("Frame")
+        holder.Position = UDim2.fromOffset(0, 36)
+        holder.Size = UDim2.new(1, 0, 0, #optionsList * 24)
+        holder.BackgroundTransparency = 1
+        holder.Visible = false
+        holder.Parent = row
+
+        local opened = false
+
+        local function closeDropdown()
+            opened = false
+            arrow.Text = "▼"
+            holder.Visible = false
+            TweenService:Create(row, TweenInfo.new(0.2), {
+                Size = UDim2.new(1, 0, 0, 36),
+            }):Play()
+        end
+
+        local function openDropdown()
+            opened = true
+            arrow.Text = "▲"
+            holder.Visible = true
+            TweenService:Create(row, TweenInfo.new(0.2), {
+                Size = UDim2.new(1, 0, 0, 36 + #optionsList * 24),
+            }):Play()
+        end
+
+        element.SetUI = function(value)
+            field.Text = tostring(value)
+        end
+
+        for index, optionValue in ipairs(optionsList) do
+            local optionButton = Instance.new("TextButton")
+            optionButton.Position = UDim2.fromOffset(8, (index - 1) * 24)
+            optionButton.Size = UDim2.new(1, -16, 0, 22)
+            optionButton.BackgroundColor3 = Color3.fromRGB(250, 250, 252)
+            optionButton.BorderSizePixel = 0
+            optionButton.Text = tostring(optionValue)
+            optionButton.TextColor3 = Color3.fromRGB(25, 25, 30)
+            optionButton.TextSize = 11
+            optionButton.Font = Enum.Font.Gotham
+            optionButton.TextXAlignment = Enum.TextXAlignment.Left
+            optionButton.AutoButtonColor = false
+            optionButton.Parent = holder
+            NewCorner(optionButton, 7)
+            NewPadding(optionButton, 7, 7, 0, 0)
+            optionButton.Activated:Connect(function()
+                self:SetValue(element.Flag, optionValue, false)
+                closeDropdown()
+            end)
+        end
+
+        field.Activated:Connect(function()
+            if opened then closeDropdown() else openDropdown() end
+        end)
+    elseif kind == "MultiDropdown" then
+        local optionsList = options.Options or {}
+        local selected = self.Values[element.Flag]
+        if type(selected) ~= "table" then
+            selected = {}
+            self.Values[element.Flag] = selected
+        end
+
+        local function selectedText()
+            local list = {}
+            for _, value in ipairs(selected) do
+                table.insert(list, tostring(value))
+            end
+            if #list == 0 then return "None" end
+            return table.concat(list, ", ")
+        end
+
+        local field = Instance.new("TextButton")
+        field.AnchorPoint = Vector2.new(1, 0.5)
+        field.Position = UDim2.new(1, -10, 0.5, 0)
+        field.Size = UDim2.fromOffset(150, 22)
+        field.BackgroundColor3 = Color3.fromRGB(246, 246, 249)
+        field.BorderSizePixel = 0
+        field.Text = selectedText()
+        field.TextColor3 = Color3.fromRGB(25, 25, 30)
+        field.TextSize = 10
+        field.Font = Enum.Font.Gotham
+        field.TextXAlignment = Enum.TextXAlignment.Left
+        field.TextTruncate = Enum.TextTruncate.AtEnd
+        field.AutoButtonColor = false
+        field.Parent = row
+        NewCorner(field, 8)
+        NewPadding(field, 7, 22, 0, 0)
+
+        local arrow = Instance.new("TextLabel")
+        arrow.AnchorPoint = Vector2.new(1, 0.5)
+        arrow.Position = UDim2.new(1, -4, 0.5, 0)
+        arrow.Size = UDim2.fromOffset(18, 18)
+        arrow.BackgroundTransparency = 1
+        arrow.Text = "▼"
+        arrow.TextColor3 = Color3.fromRGB(120, 120, 130)
+        arrow.TextSize = 13
+        arrow.Font = Enum.Font.GothamBold
+        arrow.Parent = field
+
+        local holder = Instance.new("Frame")
+        holder.Position = UDim2.fromOffset(0, 36)
+        holder.Size = UDim2.new(1, 0, 0, #optionsList * 24)
+        holder.BackgroundTransparency = 1
+        holder.Visible = false
+        holder.Parent = row
+
+        local opened = false
+        local optionButtons = {}
+
+        local function refreshOptions()
+            for index, button in ipairs(optionButtons) do
+                local value = optionsList[index]
+                local active = false
+                for _, selectedValue in ipairs(selected) do
+                    if selectedValue == value then
+                        active = true
+                        break
+                    end
+                end
+                button.BackgroundColor3 = active and self.Accent or Color3.fromRGB(250, 250, 252)
+                button.Text = (active and "✓  " or "     ") .. tostring(value)
+            end
+            field.Text = selectedText()
+        end
+
+        local function closeDropdown()
+            opened = false
+            arrow.Text = "▼"
+            holder.Visible = false
+            TweenService:Create(row, TweenInfo.new(0.2), {
+                Size = UDim2.new(1, 0, 0, 36),
+            }):Play()
+        end
+
+        local function openDropdown()
+            opened = true
+            arrow.Text = "▲"
+            holder.Visible = true
+            TweenService:Create(row, TweenInfo.new(0.2), {
+                Size = UDim2.new(1, 0, 0, 36 + #optionsList * 24),
+            }):Play()
+        end
+
+        element.SetUI = function(value)
+            selected = type(value) == "table" and value or {}
+            self.Values[element.Flag] = selected
+            refreshOptions()
+        end
+
+        for index, optionValue in ipairs(optionsList) do
+            local optionButton = Instance.new("TextButton")
+            optionButton.Position = UDim2.fromOffset(8, (index - 1) * 24)
+            optionButton.Size = UDim2.new(1, -16, 0, 22)
+            optionButton.BackgroundColor3 = Color3.fromRGB(250, 250, 252)
+            optionButton.BorderSizePixel = 0
+            optionButton.Text = "     " .. tostring(optionValue)
+            optionButton.TextColor3 = Color3.fromRGB(25, 25, 30)
+            optionButton.TextSize = 11
+            optionButton.Font = Enum.Font.Gotham
+            optionButton.TextXAlignment = Enum.TextXAlignment.Left
+            optionButton.AutoButtonColor = false
+            optionButton.Parent = holder
+            NewCorner(optionButton, 7)
+            NewPadding(optionButton, 7, 7, 0, 0)
+            table.insert(optionButtons, optionButton)
+
+            optionButton.Activated:Connect(function()
+                local found = false
+                for itemIndex, selectedValue in ipairs(selected) do
+                    if selectedValue == optionValue then
+                        table.remove(selected, itemIndex)
+                        found = true
+                        break
+                    end
+                end
+                if not found then
+                    table.insert(selected, optionValue)
+                end
+                self.Values[element.Flag] = selected
+                refreshOptions()
+                if options.Callback then
+                    task.spawn(options.Callback, selected)
+                end
+            end)
+        end
+
+        field.Activated:Connect(function()
+            if opened then closeDropdown() else openDropdown() end
+        end)
+    elseif kind == "Keybind" then
+        local button = Instance.new("TextButton")
+        button.AnchorPoint = Vector2.new(1, 0.5)
+        button.Position = UDim2.new(1, -10, 0.5, 0)
+        button.Size = UDim2.fromOffset(120, 22)
+        button.BackgroundColor3 = Color3.fromRGB(246, 246, 249)
+        button.BorderSizePixel = 0
+        button.Text = tostring(self.Values[element.Flag] or "F")
+        button.TextColor3 = Color3.fromRGB(25, 25, 30)
+        button.TextSize = 11
+        button.Font = Enum.Font.GothamMedium
+        button.AutoButtonColor = false
+        button.Parent = row
+        NewCorner(button, 8)
+
+        local listening = false
+        local connection = nil
+
+        local function stopListening()
+            listening = false
+            button.Text = tostring(self.Values[element.Flag] or "F")
+            if connection then
+                connection:Disconnect()
+                connection = nil
+            end
+        end
+
+        local function startListening()
+            if listening then
+                stopListening()
+                return
+            end
+            listening = true
+            button.Text = "按任意键..."
+            connection = UserInputService.InputBegan:Connect(function(input)
+                if input.UserInputType ~= Enum.UserInputType.Keyboard then return end
+                local keyName = input.KeyCode.Name
+                if keyName == "Escape" then
+                    stopListening()
+                    return
+                end
+                self.Values[element.Flag] = keyName
+                button.Text = keyName
+                if options.Callback then
+                    task.spawn(options.Callback, keyName)
+                end
+                stopListening()
+            end)
+        end
+
+        element.SetUI = function(value)
+            button.Text = tostring(value or "F")
+        end
+
+        button.Activated:Connect(startListening)
+    elseif kind == "ColorPicker" then
+        local current = HexToColor(self.Values[element.Flag]) or self.Accent
+
+        local swatch = Instance.new("Frame")
+        swatch.AnchorPoint = Vector2.new(1, 0.5)
+        swatch.Position = UDim2.new(1, -10, 0.5, 0)
+        swatch.Size = UDim2.fromOffset(22, 22)
+        swatch.BackgroundColor3 = current
+        swatch.BorderSizePixel = 0
+        swatch.Parent = row
+        NewCorner(swatch, 6)
+        NewStroke(swatch, Color3.fromRGB(210, 210, 220), 1, 0.2)
+
+        local box = Instance.new("TextBox")
+        box.AnchorPoint = Vector2.new(1, 0.5)
+        box.Position = UDim2.new(1, -38, 0.5, 0)
+        box.Size = UDim2.fromOffset(95, 22)
+        box.BackgroundColor3 = Color3.fromRGB(246, 246, 249)
+        box.BorderSizePixel = 0
+        box.Text = tostring(self.Values[element.Flag] or "#008CFF")
+        box.TextColor3 = Color3.fromRGB(25, 25, 30)
+        box.TextSize = 10
+        box.Font = Enum.Font.Gotham
+        box.TextXAlignment = Enum.TextXAlignment.Center
+        box.ClearTextOnFocus = false
+        box.Parent = row
+        NewCorner(box, 8)
+
+        element.SetUI = function(value)
+            box.Text = tostring(value)
+            local color = HexToColor(value)
+            if color then
+                swatch.BackgroundColor3 = color
+            end
+        end
+
+        box.FocusLost:Connect(function()
+            local color = HexToColor(box.Text)
+            if color then
+                local hex = ColorToHex(color)
+                self:SetValue(element.Flag, hex, false)
+                swatch.BackgroundColor3 = color
+                box.Text = hex
+            else
+                box.Text = tostring(self.Values[element.Flag] or "#008CFF")
+            end
+        end)
+    elseif kind == "Progress" then
+        local value = tonumber(self.Values[element.Flag]) or 0
+        value = Clamp(value, 0, 100)
+
+        local text = Instance.new("TextLabel")
+        text.AnchorPoint = Vector2.new(1, 0.5)
+        text.Position = UDim2.new(1, -10, 0.5, 0)
+        text.Size = UDim2.fromOffset(46, 18)
+        text.BackgroundTransparency = 1
+        text.Text = tostring(math.floor(value + 0.5)) .. "%"
+        text.TextColor3 = Color3.fromRGB(30, 30, 36)
+        text.TextSize = 10
+        text.Font = Enum.Font.GothamMedium
+        text.Parent = row
+
+        local track = Instance.new("Frame")
+        track.AnchorPoint = Vector2.new(1, 0.5)
+        track.Position = UDim2.new(1, -62, 0.5, 0)
+        track.Size = UDim2.fromOffset(140, 7)
+        track.BackgroundColor3 = Color3.fromRGB(216, 216, 226)
+        track.BorderSizePixel = 0
+        track.Parent = row
+        NewCorner(track, 4)
+
+        local fill = Instance.new("Frame")
+        fill.Size = UDim2.fromScale(value / 100, 1)
+        fill.BackgroundColor3 = self.Accent
+        fill.BorderSizePixel = 0
+        fill.Parent = track
+        NewCorner(fill, 4)
+
+        element.SetUI = function(newValue)
+            local amount = Clamp(tonumber(newValue) or 0, 0, 100)
+            self.Values[element.Flag] = amount
+            text.Text = tostring(math.floor(amount + 0.5)) .. "%"
+            TweenService:Create(fill, TweenInfo.new(0.25), {
+                Size = UDim2.fromScale(amount / 100, 1),
+            }):Play()
+        end
+    end
+end
+
+function DBUI:BuildSearch()
+    local bar = Instance.new("Frame")
+    bar.Name = "SearchBar"
+    bar.AnchorPoint = Vector2.new(1, 0)
+    bar.Position = UDim2.new(1, -12, 0, 58)
+    bar.Size = UDim2.fromOffset(220, 27)
+    bar.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+    bar.BackgroundTransparency = 0.24
+    bar.BorderSizePixel = 0
+    bar.Visible = false
+    bar.ZIndex = 300
+    bar.Parent = self.Root
+    NewCorner(bar, 9)
+    NewStroke(bar, Color3.fromRGB(220, 220, 230), 1, 0.3)
+    self.SearchBar = bar
+
+    local box = Instance.new("TextBox")
+    box.Size = UDim2.new(1, -14, 1, 0)
+    box.Position = UDim2.fromOffset(7, 0)
+    box.BackgroundTransparency = 1
+    box.BorderSizePixel = 0
+    box.Text = ""
+    box.PlaceholderText = "搜索功能..."
+    box.PlaceholderColor3 = Color3.fromRGB(135, 135, 145)
+    box.TextColor3 = Color3.fromRGB(20, 20, 25)
+    box.TextSize = 11
+    box.Font = Enum.Font.Gotham
+    box.ClearTextOnFocus = false
+    box.TextXAlignment = Enum.TextXAlignment.Left
+    box.Parent = bar
+    self.SearchBox = box
+
+    local results = Instance.new("ScrollingFrame")
+    results.Name = "SearchResults"
+    results.AnchorPoint = Vector2.new(1, 0)
+    results.Position = UDim2.new(1, -12, 0, 89)
+    results.Size = UDim2.fromOffset(260, 0)
+    results.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+    results.BackgroundTransparency = 0.12
+    results.BorderSizePixel = 0
+    results.ScrollBarThickness = 2
+    results.ScrollBarImageColor3 = Color3.fromRGB(205, 205, 215)
+    results.CanvasSize = UDim2.fromOffset(0, 0)
+    results.AutomaticCanvasSize = Enum.AutomaticSize.Y
+    results.Visible = false
+    results.ZIndex = 302
+    results.Parent = self.Root
+    NewCorner(results, 10)
+    NewStroke(results, Color3.fromRGB(220, 220, 230), 1, 0.35)
+    self.SearchResults = results
+
+    local layout = Instance.new("UIListLayout")
+    layout.SortOrder = Enum.SortOrder.LayoutOrder
+    layout.Padding = UDim.new(0, 1)
+    layout.Parent = results
+
+    box:GetPropertyChangedSignal("Text"):Connect(function()
+        self:UpdateSearch()
+    end)
+end
+
+function DBUI:UpdateSearch()
+    for _, child in ipairs(self.SearchResults:GetChildren()) do
+        if child:IsA("TextButton") then
+            child:Destroy()
+        end
+    end
+
+    local query = string.lower(self.SearchBox.Text or "")
+    query = string.gsub(query, "^%s+", "")
+    query = string.gsub(query, "%s+$", "")
+
+    if query == "" then
+        self.SearchResults.Visible = false
+        return
+    end
+
+    local total = 0
+    for _, element in ipairs(self.ElementOrder) do
+        local title = string.lower(element.Options.Title or "")
+        local desc = string.lower(element.Options.Desc or "")
+        local tabTitle = string.lower(element.Tab.Title or "")
+        local sectionTitle = string.lower(element.Section.Title or "")
+
+        if string.find(title, query, 1, true)
+            or string.find(desc, query, 1, true)
+            or string.find(tabTitle, query, 1, true)
+            or string.find(sectionTitle, query, 1, true) then
+            total += 1
+            if total <= 14 then
+                local item = Instance.new("TextButton")
+                item.Size = UDim2.new(1, 0, 0, 28)
+                item.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+                item.BackgroundTransparency = 0.55
+                item.BorderSizePixel = 0
+                item.Text = (element.Options.Title or element.Flag)
+                    .. "   ·   " .. tostring(element.Tab.Title)
+                item.TextColor3 = Color3.fromRGB(25, 25, 30)
+                item.TextSize = 10
+                item.Font = Enum.Font.GothamMedium
+                item.TextXAlignment = Enum.TextXAlignment.Left
+                item.AutoButtonColor = false
+                item.LayoutOrder = total
+                item.Parent = self.SearchResults
+                NewCorner(item, 7)
+                NewPadding(item, 8, 8, 0, 0)
+
+                item.Activated:Connect(function()
+                    PlayClick()
+                    for tabIndex, tabData in ipairs(self.Tabs) do
+                        if tabData == element.Tab then
+                            self:SelectTab(tabIndex)
+                            break
+                        end
+                    end
+                    self.SearchResults.Visible = false
+                    task.defer(function()
+                        if element.Row then
+                            local highlight = NewStroke(element.Row, self.Accent, 2, 0)
+                            TweenService:Create(highlight, TweenInfo.new(0.85), {
+                                Transparency = 1,
+                            }):Play()
+                            task.delay(0.9, function()
+                                if highlight then highlight:Destroy() end
+                            end)
+                        end
+                    end)
+                end)
+            end
+        end
+    end
+
+    if total == 0 then
+        self.SearchResults.Visible = false
+    else
+        self.SearchResults.Size = UDim2.fromOffset(260, math.min(total, 9) * 28)
+        self.SearchResults.Visible = true
+    end
+end
+
+function DBUI:BuildConfigPanel()
+    local panel = Instance.new("Frame")
+    panel.Name = "ConfigPanel"
+    panel.Position = UDim2.fromOffset(12, 70)
+    panel.Size = UDim2.fromOffset(200, 26)
+    panel.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+    panel.BackgroundTransparency = 0.22
+    panel.BorderSizePixel = 0
+    panel.ClipsDescendants = true
+    panel.Visible = false
+    panel.ZIndex = 300
+    panel.Parent = self.Root
+    NewCorner(panel, 9)
+    NewStroke(panel, Color3.fromRGB(220, 220, 230), 1, 0.3)
+    self.CfgPanel = panel
+
+    local header = Instance.new("Frame")
+    header.Size = UDim2.new(1, 0, 0, 26)
+    header.BackgroundTransparency = 1
+    header.Active = true
+    header.Parent = panel
+    self.CfgHeader = header
+
+    local title = Instance.new("TextLabel")
+    title.Position = UDim2.fromOffset(8, 0)
+    title.Size = UDim2.new(1, -42, 1, 0)
+    title.BackgroundTransparency = 1
+    title.Text = "配置"
+    title.TextColor3 = Color3.fromRGB(20, 20, 25)
+    title.TextSize = 12
+    title.Font = Enum.Font.GothamBold
+    title.TextXAlignment = Enum.TextXAlignment.Left
+    title.Parent = header
+
+    local toggle = Instance.new("TextButton")
+    toggle.AnchorPoint = Vector2.new(1, 0.5)
+    toggle.Position = UDim2.new(1, -4, 0.5, 0)
+    toggle.Size = UDim2.fromOffset(32, 24)
+    toggle.BackgroundTransparency = 1
+    toggle.Text = "▼"
+    toggle.TextColor3 = Color3.fromRGB(20, 20, 25)
+    toggle.TextSize = 15
+    toggle.Font = Enum.Font.GothamBold
+    toggle.AutoButtonColor = false
+    toggle.Parent = header
+    self.CfgToggle = toggle
+
+    local list = Instance.new("ScrollingFrame")
+    list.Position = UDim2.fromOffset(8, 30)
+    list.Size = UDim2.new(1, -16, 0, 92)
+    list.BackgroundColor3 = Color3.fromRGB(248, 248, 250)
+    list.BackgroundTransparency = 0.18
+    list.BorderSizePixel = 0
+    list.ScrollBarThickness = 2
+    list.CanvasSize = UDim2.fromOffset(0, 0)
+    list.AutomaticCanvasSize = Enum.AutomaticSize.Y
+    list.Parent = panel
+    NewCorner(list, 8)
+    self.CfgList = list
+
+    local listLayout = Instance.new("UIListLayout")
+    listLayout.Padding = UDim.new(0, 3)
+    listLayout.SortOrder = Enum.SortOrder.LayoutOrder
+    listLayout.Parent = list
+
+    local nameBox = Instance.new("TextBox")
+    nameBox.Position = UDim2.fromOffset(8, 128)
+    nameBox.Size = UDim2.new(1, -16, 0, 22)
+    nameBox.BackgroundColor3 = Color3.fromRGB(248, 248, 250)
+    nameBox.BorderSizePixel = 0
+    nameBox.Text = ""
+    nameBox.PlaceholderText = "配置名称"
+    nameBox.PlaceholderColor3 = Color3.fromRGB(140, 140, 150)
+    nameBox.TextColor3 = Color3.fromRGB(20, 20, 25)
+    nameBox.TextSize = 11
+    nameBox.Font = Enum.Font.Gotham
+    nameBox.ClearTextOnFocus = false
+    nameBox.TextXAlignment = Enum.TextXAlignment.Left
+    nameBox.Parent = panel
+    NewCorner(nameBox, 7)
+    NewPadding(nameBox, 7, 7, 0, 0)
+    self.CfgNameBox = nameBox
+
+    local function makeButton(text, y, callback)
+        local button = Instance.new("TextButton")
+        button.Position = UDim2.fromOffset(8, y)
+        button.Size = UDim2.new(1, -16, 0, 22)
+        button.BackgroundColor3 = Color3.fromRGB(248, 248, 250)
+        button.BackgroundTransparency = 0.08
+        button.BorderSizePixel = 0
+        button.Text = text
+        button.TextColor3 = Color3.fromRGB(20, 20, 25)
+        button.TextSize = 11
+        button.Font = Enum.Font.GothamMedium
+        button.AutoButtonColor = false
+        button.Parent = panel
+        NewCorner(button, 7)
+        button.Activated:Connect(callback)
+        return button
+    end
+
+    makeButton("保存配置", 154, function()
+        self:SaveProfile(self.CfgNameBox.Text)
+    end)
+    makeButton("加载配置", 180, function()
+        self:LoadSelectedProfile()
+    end)
+    makeButton("删除配置", 206, function()
+        self:DeleteSelectedProfile()
+    end)
+    makeButton("覆盖配置", 232, function()
+        self:OverwriteSelectedProfile()
+    end)
+
+    toggle.Activated:Connect(function()
+        self:SetCfgOpen(not self.CfgOpen)
+    end)
+
+    local dragging = false
+    local dragInput = nil
+    local dragStart = nil
+    local startPosition = nil
+
+    header.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.Touch
+            or input.UserInputType == Enum.UserInputType.MouseButton1 then
+            dragging = true
+            dragInput = input
+            dragStart = input.Position
+            startPosition = panel.Position
+        end
+    end)
+
+    UserInputService.InputChanged:Connect(function(input)
+        if not dragging or input ~= dragInput then return end
+        local delta
+        if input.UserInputType == Enum.UserInputType.Touch then
+            delta = input.Position - dragStart
+        elseif input.UserInputType == Enum.UserInputType.MouseMovement then
+            local mouse = UserInputService:GetMouseLocation()
+            delta = Vector3.new(mouse.X - dragStart.X, mouse.Y - dragStart.Y, 0)
+        else
+            return
+        end
+        panel.Position = UDim2.new(
+            startPosition.X.Scale,
+            startPosition.X.Offset + delta.X,
+            startPosition.Y.Scale,
+            startPosition.Y.Offset + delta.Y
+        )
+    end)
+
+    UserInputService.InputEnded:Connect(function(input)
+        if input == dragInput then
+            dragging = false
+            dragInput = nil
+        end
+    end)
+
+    self:RefreshConfigList()
+end
+
+function DBUI:SetCfgOpen(open)
+    self.CfgOpen = open
+    self.CfgToggle.Text = open and "▲" or "▼"
+    TweenService:Create(self.CfgPanel, TweenInfo.new(0.26, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
+        Size = UDim2.fromOffset(200, open and 264 or 26),
+    }):Play()
+end
+
+function DBUI:RefreshConfigList()
+    for _, child in ipairs(self.CfgList:GetChildren()) do
+        if child:IsA("TextButton") then
+            child:Destroy()
+        end
+    end
+
+    local names = {}
+    for name in pairs(self.Profiles) do
+        table.insert(names, name)
+    end
+    table.sort(names)
+
+    for index, name in ipairs(names) do
+        local button = Instance.new("TextButton")
+        button.Size = UDim2.new(1, 0, 0, 22)
+        button.BackgroundColor3 = (self.SelectedProfile == name)
+            and self.Accent
+            or Color3.fromRGB(255, 255, 255)
+        button.BackgroundTransparency = (self.SelectedProfile == name) and 0.55 or 0.4
+        button.BorderSizePixel = 0
+        button.Text = name
+        button.TextColor3 = Color3.fromRGB(20, 20, 25)
+        button.TextSize = 11
+        button.Font = Enum.Font.GothamMedium
+        button.TextXAlignment = Enum.TextXAlignment.Left
+        button.AutoButtonColor = false
+        button.LayoutOrder = index
+        button.Parent = self.CfgList
+        NewCorner(button, 6)
+        NewPadding(button, 7, 7, 0, 0)
+
+        button.Activated:Connect(function()
+            self.SelectedProfile = name
+            self:RefreshConfigList()
+        end)
+    end
+end
+
+function DBUI:Serialize()
+    local output = {}
+    for flag, value in pairs(self.Values) do
+        if IsSerializable(value) then
+            output[flag] = DeepCopy(value)
+        end
+    end
+    return output
+end
+
+function DBUI:Apply(values)
+    for flag, value in pairs(values or {}) do
+        if self.Elements[flag] then
+            self:SetValue(flag, DeepCopy(value), true)
+        end
+    end
+end
+
+function DBUI:SaveCurrentToProfile(name, silent)
+    if not name or name == "" then return end
+    self.Profiles[name] = {
+        values = self:Serialize(),
+        color = ColorToHex(self.Accent),
+        savedAt = os.time(),
+    }
+    self:SaveConfigFile()
+    if not silent then
+        self:RefreshConfigList()
+    end
+end
+
+function DBUI:SaveProfile(name)
+    name = string.gsub(tostring(name or ""), "^%s+", "")
+    name = string.gsub(name, "%s+$", "")
+    if name == "" then
+        name = "Config " .. tostring(#self.Profiles + 1)
+    end
+    self.Profiles[name] = {
+        values = self:Serialize(),
+        color = ColorToHex(self.Accent),
+        savedAt = os.time(),
+    }
+    self.SelectedProfile = name
+    self.CfgNameBox.Text = ""
+    self:SaveConfigFile()
+    self:RefreshConfigList()
+    self:Notify("配置已保存: " .. name)
+end
+
+function DBUI:LoadSelectedProfile()
+    if not self.SelectedProfile or not self.Profiles[self.SelectedProfile] then
+        self:Notify("请先选择一个配置")
+        return
+    end
+    local profile = self.Profiles[self.SelectedProfile]
+    self:Apply(profile.values or {})
+    if profile.color then
+        local color = HexToColor(profile.color)
+        if color then
+            self:SetAccent(color, true)
+        end
+    end
+    self:RenderTab()
+    self:RefreshConfigList()
+    self:Notify("配置已加载")
+end
+
+function DBUI:DeleteSelectedProfile()
+    if not self.SelectedProfile or not self.Profiles[self.SelectedProfile] then
+        self:Notify("请先选择一个配置")
+        return
+    end
+    self.Profiles[self.SelectedProfile] = nil
+    self.SelectedProfile = nil
+    self:SaveConfigFile()
+    self:RefreshConfigList()
+    self:Notify("配置已删除")
+end
+
+function DBUI:OverwriteSelectedProfile()
+    if not self.SelectedProfile or not self.Profiles[self.SelectedProfile] then
+        self:Notify("请先选择一个配置")
+        return
+    end
+    self.Profiles[self.SelectedProfile] = {
+        values = self:Serialize(),
+        color = ColorToHex(self.Accent),
+        savedAt = os.time(),
+    }
+    self:SaveConfigFile()
+    self:Notify("配置已覆盖")
+end
+
+function DBUI:SaveConfigFile()
+    if type(writefile) ~= "function" then return end
+    local payload = {
+        version = DBUI.Version,
+        configId = self.ConfigId,
+        accent = ColorToHex(self.Accent),
+        profiles = self.Profiles,
+    }
+    pcall(function()
+        writefile(self.ConfigFile, HttpService:JSONEncode(payload))
+    end)
+end
+
+function DBUI:LoadConfigFile()
+    if type(readfile) ~= "function" or type(isfile) ~= "function" then return end
+    pcall(function()
+        if not isfile(self.ConfigFile) then return end
+        local raw = readfile(self.ConfigFile)
+        local data = HttpService:JSONDecode(raw)
+        if type(data) ~= "table" then return end
+        if type(data.profiles) == "table" then
+            self.Profiles = data.profiles
+        end
+        if data.accent then
+            local color = HexToColor(data.accent)
+            if color then
+                self:SetAccent(color, true)
+            end
+        end
+        self:RefreshConfigList()
+    end)
+end
+
+function DBUI:ExportConfig()
+    return HttpService:JSONEncode({
+        version = DBUI.Version,
+        configId = self.ConfigId,
+        accent = ColorToHex(self.Accent),
+        profiles = self.Profiles,
+    })
+end
+
+function DBUI:ImportConfig(raw)
+    local success, data = pcall(function()
+        return HttpService:JSONDecode(raw)
+    end)
+    if not success or type(data) ~= "table" then
+        return false
+    end
+    if type(data.profiles) == "table" then
+        self.Profiles = data.profiles
+        self:SaveConfigFile()
+        self:RefreshConfigList()
+        return true
+    end
+    return false
+end
+
+function DBUI:BuildColorPanel()
+    local panel = Instance.new("Frame")
+    panel.Name = "ColorPanel"
+    panel.AnchorPoint = Vector2.new(1, 1)
+    panel.Position = UDim2.new(1, -12, 1, -12)
+    panel.Size = UDim2.fromOffset(170, 26)
+    panel.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+    panel.BackgroundTransparency = 0.2
+    panel.BorderSizePixel = 0
+    panel.ClipsDescendants = true
+    panel.Visible = false
+    panel.ZIndex = 300
+    panel.Parent = self.Root
+    NewCorner(panel, 9)
+    NewStroke(panel, Color3.fromRGB(220, 220, 230), 1, 0.3)
+    self.ColorPanel = panel
+
+    local header = Instance.new("Frame")
+    header.Size = UDim2.new(1, 0, 0, 26)
+    header.BackgroundTransparency = 1
+    header.Parent = panel
+
+    local title = Instance.new("TextLabel")
+    title.Position = UDim2.fromOffset(8, 0)
+    title.Size = UDim2.new(1, -42, 1, 0)
+    title.BackgroundTransparency = 1
+    title.Text = "调色"
+    title.TextColor3 = Color3.fromRGB(20, 20, 25)
+    title.TextSize = 12
+    title.Font = Enum.Font.GothamBold
+    title.TextXAlignment = Enum.TextXAlignment.Left
+    title.Parent = header
+
+    local toggle = Instance.new("TextButton")
+    toggle.AnchorPoint = Vector2.new(1, 0.5)
+    toggle.Position = UDim2.new(1, -4, 0.5, 0)
+    toggle.Size = UDim2.fromOffset(32, 24)
+    toggle.BackgroundTransparency = 1
+    toggle.Text = "▲"
+    toggle.TextColor3 = Color3.fromRGB(20, 20, 25)
+    toggle.TextSize = 15
+    toggle.Font = Enum.Font.GothamBold
+    toggle.AutoButtonColor = false
+    toggle.Parent = header
+    self.ColorToggle = toggle
+
+    local body = Instance.new("Frame")
+    body.Position = UDim2.fromOffset(0, 26)
+    body.Size = UDim2.new(1, 0, 0, 260)
+    body.BackgroundTransparency = 1
+    body.Parent = panel
+    self.ColorBody = body
+
+    local preview = Instance.new("Frame")
+    preview.Position = UDim2.fromOffset(8, 8)
+    preview.Size = UDim2.fromOffset(34, 26)
+    preview.BackgroundColor3 = self.Accent
+    preview.BorderSizePixel = 0
+    preview.Parent = body
+    NewCorner(preview, 7)
+    self.ColorPreview = preview
+
+    local box = Instance.new("TextBox")
+    box.Position = UDim2.fromOffset(48, 8)
+    box.Size = UDim2.new(1, -56, 0, 26)
+    box.BackgroundColor3 = Color3.fromRGB(248, 248, 250)
+    box.BorderSizePixel = 0
+    box.Text = ColorToHex(self.Accent)
+    box.PlaceholderText = "#008CFF"
+    box.PlaceholderColor3 = Color3.fromRGB(140, 140, 150)
+    box.TextColor3 = Color3.fromRGB(20, 20, 25)
+    box.TextSize = 11
+    box.Font = Enum.Font.Gotham
+    box.ClearTextOnFocus = false
+    box.Parent = body
+    NewCorner(box, 7)
+    self.HexBox = box
+
+    box.FocusLost:Connect(function()
+        local color = HexToColor(box.Text)
+        if color then
+            self:SetAccent(color)
+            self.HexBox.Text = ColorToHex(color)
+            self.ColorPreview.BackgroundColor3 = color
+        else
+            box.Text = ColorToHex(self.Accent)
+        end
+    end)
+
+    local colors = {
+        Color3.fromRGB(0, 140, 255),
+        Color3.fromRGB(255, 90, 200),
+        Color3.fromRGB(70, 200, 120),
+        Color3.fromRGB(255, 170, 60),
+        Color3.fromRGB(170, 100, 255),
+        Color3.fromRGB(255, 80, 80),
+        Color3.fromRGB(40, 210, 210),
+        Color3.fromRGB(240, 240, 245),
+    }
+
+    for index, color in ipairs(colors) do
+        local swatch = Instance.new("TextButton")
+        local column = (index - 1) % 4
+        local rowIndex = math.floor((index - 1) / 4)
+        swatch.Position = UDim2.fromOffset(8 + column * 40, 42 + rowIndex * 38)
+        swatch.Size = UDim2.fromOffset(34, 32)
+        swatch.BackgroundColor3 = color
+        swatch.BorderSizePixel = 0
+        swatch.Text = ""
+        swatch.AutoButtonColor = false
+        swatch.Parent = body
+        NewCorner(swatch, 8)
+        NewStroke(swatch, Color3.fromRGB(220, 220, 230), 1, 0.2)
+        swatch.Activated:Connect(function()
+            self:SetAccent(color)
+            self.HexBox.Text = ColorToHex(color)
+            self.ColorPreview.BackgroundColor3 = color
+        end)
+    end
+
+    local rgb = {
+        {Name = "R", Color = Color3.fromRGB(235, 70, 70)},
+        {Name = "G", Color = Color3.fromRGB(70, 200, 100)},
+        {Name = "B", Color = Color3.fromRGB(70, 120, 240)},
+    }
+
+    local r, g, b = math.floor(self.Accent.R * 255 + 0.5),
+        math.floor(self.Accent.G * 255 + 0.5),
+        math.floor(self.Accent.B * 255 + 0.5)
+
+    local setters = {}
+    local function updateFromRGB()
+        local color = Color3.fromRGB(r, g, b)
+        self:SetAccent(color, true)
+        self.HexBox.Text = ColorToHex(color)
+        self.ColorPreview.BackgroundColor3 = color
+    end
+
+    for index, data in ipairs(rgb) do
+        local y = 126 + (index - 1) * 30
+        local label = Instance.new("TextLabel")
+        label.Position = UDim2.fromOffset(8, y)
+        label.Size = UDim2.fromOffset(14, 20)
+        label.BackgroundTransparency = 1
+        label.Text = data.Name
+        label.TextColor3 = Color3.fromRGB(25, 25, 30)
+        label.TextSize = 10
+        label.Font = Enum.Font.GothamBold
+        label.Parent = body
+
+        local track = Instance.new("Frame")
+        track.Position = UDim2.fromOffset(26, y + 8)
+        track.Size = UDim2.fromOffset(92, 4)
+        track.BackgroundColor3 = Color3.fromRGB(215, 215, 225)
+        track.BorderSizePixel = 0
+        track.Parent = body
+        NewCorner(track, 3)
+
+        local fill = Instance.new("Frame")
+        fill.Size = UDim2.fromScale((index == 1 and r or index == 2 and g or b) / 255, 1)
+        fill.BackgroundColor3 = data.Color
+        fill.BorderSizePixel = 0
+        fill.Parent = track
+        NewCorner(fill, 3)
+
+        local knob = Instance.new("Frame")
+        knob.AnchorPoint = Vector2.new(0.5, 0.5)
+        knob.Position = UDim2.fromScale((index == 1 and r or index == 2 and g or b) / 255, 0.5)
+        knob.Size = UDim2.fromOffset(10, 10)
+        knob.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+        knob.BorderSizePixel = 0
+        knob.Parent = track
+        NewCorner(knob, 99)
+        NewStroke(knob, data.Color, 1, 0.1)
+
+        local valueLabel = Instance.new("TextLabel")
+        valueLabel.Position = UDim2.fromOffset(124, y)
+        valueLabel.Size = UDim2.fromOffset(34, 20)
+        valueLabel.BackgroundTransparency = 1
+        valueLabel.Text = tostring(index == 1 and r or index == 2 and g or b)
+        valueLabel.TextColor3 = Color3.fromRGB(25, 25, 30)
+        valueLabel.TextSize = 9
+        valueLabel.Font = Enum.Font.Gotham
+        valueLabel.Parent = body
+
+        local function setVisual(value)
+            local relative = value / 255
+            fill.Size = UDim2.fromScale(relative, 1)
+            knob.Position = UDim2.fromScale(relative, 0.5)
+            valueLabel.Text = tostring(value)
+            if index == 1 then r = value elseif index == 2 then g = value else b = value end
+            updateFromRGB()
+        end
+        setters[index] = setVisual
+
+        local hit = Instance.new("TextButton")
+        hit.Position = UDim2.fromOffset(22, y)
+        hit.Size = UDim2.fromOffset(100, 20)
+        hit.BackgroundTransparency = 1
+        hit.Text = ""
+        hit.AutoButtonColor = false
+        hit.Parent = body
+
+        local dragging = false
+        hit.InputBegan:Connect(function(input)
+            if input.UserInputType == Enum.UserInputType.Touch
+                or input.UserInputType == Enum.UserInputType.MouseButton1 then
+                dragging = true
+                local relative = (input.Position.X - track.AbsolutePosition.X) / track.AbsoluteSize.X
+                setVisual(Clamp(math.floor(relative * 255 + 0.5), 0, 255))
+            end
+        end)
+        UserInputService.InputChanged:Connect(function(input)
+            if not dragging then return end
+            local x
+            if input.UserInputType == Enum.UserInputType.Touch then
+                x = input.Position.X
+            elseif input.UserInputType == Enum.UserInputType.MouseMovement then
+                x = UserInputService:GetMouseLocation().X
+            else
+                return
+            end
+            local relative = (x - track.AbsolutePosition.X) / track.AbsoluteSize.X
+            setVisual(Clamp(math.floor(relative * 255 + 0.5), 0, 255))
+        end)
+        UserInputService.InputEnded:Connect(function(input)
+            if input.UserInputType == Enum.UserInputType.Touch
+                or input.UserInputType == Enum.UserInputType.MouseButton1 then
+                dragging = false
+            end
+        end)
+    end
+
+    self.ColorSetters = setters
+    toggle.Activated:Connect(function()
+        self:SetColorOpen(not self.ColorOpen)
+    end)
+end
+
+function DBUI:SetColorOpen(open)
+    self.ColorOpen = open
+    self.ColorToggle.Text = open and "▼" or "▲"
+    TweenService:Create(self.ColorPanel, TweenInfo.new(0.28, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
+        Size = UDim2.fromOffset(170, open and 288 or 26),
+    }):Play()
+end
+
+function DBUI:BuildNotifications()
+    local holder = Instance.new("Frame")
+    holder.Name = "Notifications"
+    holder.AnchorPoint = Vector2.new(1, 1)
+    holder.Position = UDim2.new(1, -12, 1, -48)
+    holder.Size = UDim2.fromOffset(260, 300)
+    holder.BackgroundTransparency = 1
+    holder.Parent = self.Root
+    self.NotificationHolder = holder
+end
+
+function DBUI:Notify(text, duration, kind)
+    local data = {
+        text = tostring(text or ""),
+        duration = tonumber(duration) or 2.8,
+        kind = kind or "Info",
+    }
+
+    local color = self.Accent
+    if data.kind == "Success" then
+        color = Color3.fromRGB(70, 190, 110)
+    elseif data.kind == "Warning" then
+        color = Color3.fromRGB(245, 170, 60)
+    elseif data.kind == "Error" then
+        color = Color3.fromRGB(235, 80, 80)
+    end
+
+    local toast = Instance.new("Frame")
+    toast.AnchorPoint = Vector2.new(1, 1)
+    toast.Position = UDim2.new(1, 40, 1, -((#self.Toasts) * 38))
+    toast.Size = UDim2.fromOffset(250, 34)
+    toast.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+    toast.BackgroundTransparency = 0.12
+    toast.BorderSizePixel = 0
+    toast.ZIndex = 500
+    toast.Parent = self.NotificationHolder
+    NewCorner(toast, 9)
+    NewStroke(toast, Color3.fromRGB(220, 220, 230), 1, 0.25)
+
+    local bar = Instance.new("Frame")
+    bar.Position = UDim2.fromOffset(0, 0)
+    bar.Size = UDim2.fromOffset(4, 34)
+    bar.BackgroundColor3 = color
+    bar.BorderSizePixel = 0
+    bar.Parent = toast
+    NewCorner(bar, 4)
+
+    local label = Instance.new("TextLabel")
+    label.Position = UDim2.fromOffset(12, 0)
+    label.Size = UDim2.new(1, -18, 1, 0)
+    label.BackgroundTransparency = 1
+    label.Text = data.text
+    label.TextColor3 = Color3.fromRGB(20, 20, 25)
+    label.TextSize = 10
+    label.Font = Enum.Font.GothamMedium
+    label.TextXAlignment = Enum.TextXAlignment.Left
+    label.TextWrapped = true
+    label.Parent = toast
+
+    table.insert(self.Toasts, 1, toast)
+    for index, item in ipairs(self.Toasts) do
+        TweenService:Create(item, TweenInfo.new(0.24, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
+            Position = UDim2.new(1, 0, 1, -((index - 1) * 38)),
+        }):Play()
+    end
+
+    task.delay(data.duration, function()
+        if not toast or not toast.Parent then return end
+        for index, item in ipairs(self.Toasts) do
+            if item == toast then
+                table.remove(self.Toasts, index)
+                break
+            end
+        end
+        TweenService:Create(toast, TweenInfo.new(0.28), {
+            Position = UDim2.new(1, 40, 1, toast.Position.Y.Offset),
+            BackgroundTransparency = 1,
+        }):Play()
+        TweenService:Create(label, TweenInfo.new(0.28), {
+            TextTransparency = 1,
+        }):Play()
+        task.delay(0.3, function()
+            if toast then toast:Destroy() end
+        end)
+    end)
+end
+
+function DBUI:Open()
+    if self.IsOpen then return end
+    self.IsOpen = true
+    self.OverlayToken += 1
+    self.Vignette.Visible = true
+    self.Main.Visible = true
+    self.Main.Size = UDim2.fromOffset(650, 380)
+    self.Main.BackgroundTransparency = 1
+    TweenService:Create(self.Main, TweenInfo.new(0.42, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
+        Size = UDim2.fromOffset(700, 420),
+        BackgroundTransparency = 0.06,
+    }):Play()
+
+    self.SearchBar.Visible = true
+    self.SearchBar.Position = UDim2.new(1, -12, 0, -40)
+    TweenService:Create(self.SearchBar, TweenInfo.new(0.48, Enum.EasingStyle.Cubic, Enum.EasingDirection.Out), {
+        Position = UDim2.new(1, -12, 0, 58),
+    }):Play()
+
+    self.CfgPanel.Visible = true
+    self.CfgPanel.Position = UDim2.fromOffset(-210, 70)
+    TweenService:Create(self.CfgPanel, TweenInfo.new(0.48, Enum.EasingStyle.Cubic, Enum.EasingDirection.Out), {
+        Position = UDim2.fromOffset(12, 70),
+    }):Play()
+
+    self.ColorPanel.Visible = true
+    self.ColorPanel.Position = UDim2.new(1, -12, 1, 80)
+    TweenService:Create(self.ColorPanel, TweenInfo.new(0.48, Enum.EasingStyle.Cubic, Enum.EasingDirection.Out), {
+        Position = UDim2.new(1, -12, 1, -12),
+    }):Play()
+end
+
+function DBUI:Close()
+    if not self.IsOpen then return end
+    self.IsOpen = false
+    self.OverlayToken += 1
+    local token = self.OverlayToken
+
+    TweenService:Create(self.Main, TweenInfo.new(0.28, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
+        Size = UDim2.fromOffset(650, 380),
+        BackgroundTransparency = 1,
+    }):Play()
+
+    TweenService:Create(self.SearchBar, TweenInfo.new(0.32), {
+        Position = UDim2.new(1, -12, 0, -40),
+    }):Play()
+
+    TweenService:Create(self.CfgPanel, TweenInfo.new(0.32), {
+        Position = UDim2.fromOffset(-210, self.CfgPanel.Position.Y.Offset),
+    }):Play()
+
+    TweenService:Create(self.ColorPanel, TweenInfo.new(0.32), {
+        Position = UDim2.new(1, -12, 1, 80),
+    }):Play()
+
+    task.delay(0.36, function()
+        if token ~= self.OverlayToken then return end
+        self.Main.Visible = false
+        self.Vignette.Visible = false
+        self.SearchBar.Visible = false
+        self.SearchResults.Visible = false
+        self.CfgPanel.Visible = false
+        self.ColorPanel.Visible = false
+        self:SetCfgOpen(false)
+        self:SetColorOpen(false)
+    end)
+end
+
+function DBUI:SetTitle(title)
+    self.Title = tostring(title or self.Title)
+    if self.Island then
+        self.Island.Text = self.Title
+    end
+end
+
+function DBUI:SetSubtitle(subtitle)
+    self.Subtitle = tostring(subtitle or self.Subtitle)
+end
+
+function DBUI:Toggle()
+    if self.IsOpen then
+        self:Close()
+    else
+        self:Open()
+    end
+end
+
+function DBUI:Destroy()
+    if self.Screen then
+        self.Screen:Destroy()
+    end
+    self.Screen = nil
+    self.Main = nil
+    self.Island = nil
+    self.Content = nil
+    self.Sidebar = nil
+end
+
+UserInputService.InputBegan:Connect(function(input, processed)
+    if processed then return end
+    if not self or not self.IsOpen then return end
+    if input.KeyCode == Enum.KeyCode.Escape then
+        self:Close()
+    end
+end)
+
+return DBUI
