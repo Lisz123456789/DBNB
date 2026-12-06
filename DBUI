@@ -30,24 +30,25 @@ local function GetIconAsset(name)
     if iconCache[clean] ~= nil then return iconCache[clean] or nil end
     if not IconsV2 then iconCache[clean] = false; return nil end
     local ok, asset = pcall(function() return IconsV2.GetIcon(clean) end)
-    if not ok or not asset then iconCache[clean] = false; return nil end
+    if not ok or type(asset) ~= "table" then iconCache[clean] = false; return nil end
     iconCache[clean] = asset
     return asset
 end
 
 local function ApplyIconTo(imageLabel, asset)
-    if type(asset) == "string" then
-        imageLabel.Image = asset
-        return true
-    elseif type(asset) == "table" then
-        local url = asset.Url or (asset.Id and ("rbxassetid://" .. asset.Id))
-        if not url or url == "" then return false end
-        imageLabel.Image = url
-        if asset.ImageRectOffset then imageLabel.ImageRectOffset = asset.ImageRectOffset end
-        if asset.ImageRectSize then imageLabel.ImageRectSize = asset.ImageRectSize end
-        return true
+    if type(asset) ~= "table" then return false end
+    local image = asset[1]
+    local info = asset[2]
+    if type(image) == "number" then
+        image = "rbxassetid://" .. tostring(image)
     end
-    return false
+    if type(image) ~= "string" then return false end
+    imageLabel.Image = image
+    if info then
+        if info.ImageRectSize then imageLabel.ImageRectSize = info.ImageRectSize end
+        if info.ImageRectPosition then imageLabel.ImageRectOffset = info.ImageRectPosition end
+    end
+    return true
 end
 
 local function connect(sig, fn) return sig:Connect(fn) end
@@ -338,7 +339,7 @@ TimeLabel.Parent = IslandInner
 
 task.spawn(function()
     while task.wait(1) do
-        TimeLabel.Text = os.date("!%H:%M", os.time() + 8 * 3600)
+        TimeLabel.Text = os.date("!%H:%M", os.time() + 9 * 3600)
     end
 end)
 
@@ -740,6 +741,7 @@ local function removeFuncItem(key)
     task.delay(0.2, function() relayoutFuncItems() end)
 end
 
+local setFeature
 local quickButtons = {}
 local toggleRefs = {}
 local activeQuickDrag = nil
@@ -905,7 +907,7 @@ local function applyToggleVisual(ctrl)
         {Position = UDim2.fromOffset(ctrl.value and 17 or 3, 3)}):Play()
 end
 
-local function setFeature(ctrl, on, silent)
+setFeature = function(ctrl, on, silent)
     ctrl.value = on
     applyToggleVisual(ctrl)
     if ctrl.type == "Toggle" then
@@ -974,7 +976,7 @@ local topPills = {
 
 task.spawn(function()
     while task.wait(1) do
-        TimePill.Text = os.date("!%H:%M", os.time() + 8 * 3600)
+        TimePill.Text = os.date("!%H:%M", os.time() + 9 * 3600)
     end
 end)
 
@@ -2331,6 +2333,7 @@ IntroText.Parent = Root
 local introTextGrad = Instance.new("UIGradient")
 introTextGrad.Color = themeSeq(math.random() * 3)
 introTextGrad.Parent = IntroText
+
 table.insert(labelGradients, {grad = introTextGrad, phase = math.random() * 10, speed = 0.5 + math.random() * 0.8})
 
 Main.Visible = false
