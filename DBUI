@@ -1809,7 +1809,6 @@ end)
 
 ColorPanel.Parent = Root
 
--- ==================== 配置系统（分游戏 / 通用） ====================
 local CONFIG_DIR = "DBUI/"
 local CONFIG_DIR_OK = false
 if type(isfolder) == "function" and type(makefolder) == "function" then
@@ -2647,6 +2646,12 @@ function Library:Window(opts)
     end
 
     return win
+end
+
+function Library:Notify(text, duration)
+    if text and text ~= "" then
+        showToast(text)
+    end
 end
 
 function Library:GetIcon(name)
