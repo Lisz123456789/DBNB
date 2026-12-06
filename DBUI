@@ -844,56 +844,61 @@ local function makeQuickButton(ctrl)
     }
     applyQuickVisual(quickButtons[ctrl.id], false)
 
-    local currentDragConn = nil
-    local currentEndConn = nil
+    local dragging = false
+    local dragInput = nil
+    local dragStart = nil
+    local startPos = nil
+    local moved = false
 
     btn.InputBegan:Connect(function(input)
         if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-            -- 记录初始位置和当前触摸点
-            local startPos = UDim2.fromOffset(btn.AbsolutePosition.X, btn.AbsolutePosition.Y)
-            local startTouch = (input.UserInputType == Enum.UserInputType.MouseButton1) and UIS:GetMouseLocation() or input.Position
-            
-            -- 防多指，覆盖之前的连接
-            if currentDragConn then currentDragConn:Disconnect() currentDragConn = nil end
-            if currentEndConn then currentEndConn:Disconnect() currentEndConn = nil end
-            
-            local moved = false
-            
-            -- 动态局部监听，丝滑拖动且防多指跳变
-            currentDragConn = UIS.InputChanged:Connect(function(i)
-                if i.UserInputType == Enum.UserInputType.MouseMovement or i.UserInputType == Enum.UserInputType.Touch then
-                    local currentPos = (i.UserInputType == Enum.UserInputType.MouseMovement) and UIS:GetMouseLocation() or i.Position
-                    local delta = currentPos - startTouch
-                    if delta.Magnitude > 8 then moved = true end
-                    if moved then
-                        btn.Position = UDim2.new(0, startPos.X.Offset + delta.X, 0, startPos.Y.Offset + delta.Y)
-                    end
-                end
-            end)
-            
-            -- 监听松手，处理点击逻辑
-            currentEndConn = UIS.InputEnded:Connect(function(i)
-                if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
-                    if currentDragConn then currentDragConn:Disconnect() currentDragConn = nil end
-                    if currentEndConn then currentEndConn:Disconnect() currentEndConn = nil end
-                    
-                    if not moved then
-                        local q = quickButtons[ctrl.id]
-                        if q then
-                            q.active = not q.active
-                            applyQuickVisual(q, q.active)
-                            if ctrl.callback then ctrl.callback(q.active) end
-                            
-                            if q.active then
-                                if not getFuncIndex(ctrl.id) then addFuncItem(ctrl.id, ctrl.title) end
-                            else
-                                if getFuncIndex(ctrl.id) then removeFuncItem(ctrl.id) end
-                            end
-                        end
-                    end
-                end
-            end)
+            if dragInput then return end -- 如果当前已经有手指在拖拽，忽略第二根手指
+            dragInput = input
+            dragStart = input.Position
+            startPos = btn.Position
+            moved = false
+            dragging = true
         end
+    end)
+
+    UIS.InputChanged:Connect(function(input)
+        -- 严格锁定最初的 dragInput，防止多指乱飞
+        if not dragging or input ~= dragInput then return end
+        if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+            local delta = input.Position - dragStart
+            if delta.Magnitude > 10 then
+                moved = true
+            end
+            if moved then
+                -- 直接在原有 UDim2 上增加偏移量，这样绝不会乱跳
+                btn.Position = UDim2.new(
+                    startPos.X.Scale, startPos.X.Offset + delta.X,
+                    startPos.Y.Scale, startPos.Y.Offset + delta.Y
+                )
+            end
+        end
+    end)
+
+    UIS.InputEnded:Connect(function(input)
+        if input ~= dragInput then return end
+        dragging = false
+        dragInput = nil
+        
+        if not moved then
+            -- 没有移动，判定为点击开关
+            local q = quickButtons[ctrl.id]
+            if q then
+                q.active = not q.active
+                applyQuickVisual(q, q.active)
+                if ctrl.callback then ctrl.callback(q.active) end
+                if q.active then
+                    if not getFuncIndex(ctrl.id) then addFuncItem(ctrl.id, ctrl.title) end
+                else
+                    if getFuncIndex(ctrl.id) then removeFuncItem(ctrl.id) end
+                end
+            end
+        end
+        moved = false
     end)
 end
 
@@ -901,7 +906,6 @@ local function removeQuickButton(ctrl)
     local q = quickButtons[ctrl.id]
     if not q then return end
     
-    -- 如果当前是激活的，移除时强制关闭功能
     if q.active then
         q.active = false
         if ctrl.callback then ctrl.callback(false) end
