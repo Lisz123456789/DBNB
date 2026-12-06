@@ -837,15 +837,12 @@ local function makeQuickButton(ctrl)
         addFuncItem(ctrl.id, ctrl.title)
     end
 
-    local dragging, dragInput, dragStart, startPos, moved = false, nil, nil, nil, false
+    local dragging, dragStart, startPos, moved = false, nil, nil, false
 
     btn.InputBegan:Connect(function(input)
         if input.UserInputType == Enum.UserInputType.Touch
             or input.UserInputType == Enum.UserInputType.MouseButton1 then
-            if activeQuickDrag and activeQuickDrag ~= ctrl.id then return end
-            activeQuickDrag = ctrl.id
             dragging = true
-            dragInput = input
             dragStart = input.Position
             startPos = btn.Position
             moved = false
@@ -853,7 +850,7 @@ local function makeQuickButton(ctrl)
     end)
 
     connect(UIS.InputChanged, function(input)
-        if not dragging or input ~= dragInput then return end
+        if not dragging then return end
         local delta
         if input.UserInputType == Enum.UserInputType.Touch then
             delta = input.Position - dragStart
@@ -862,7 +859,7 @@ local function makeQuickButton(ctrl)
         else
             return
         end
-        if delta.Magnitude > 8 then
+        if delta.Magnitude > 15 then
             moved = true
             btn.Position = UDim2.new(
                 startPos.X.Scale, startPos.X.Offset + delta.X,
@@ -871,20 +868,26 @@ local function makeQuickButton(ctrl)
     end)
 
     connect(UIS.InputEnded, function(input)
-        if not dragging or input ~= dragInput then return end
         if input.UserInputType == Enum.UserInputType.Touch
             or input.UserInputType == Enum.UserInputType.MouseButton1 then
             dragging = false
-            dragInput = nil
-            if activeQuickDrag == ctrl.id then activeQuickDrag = nil end
-            
-            if not moved then
-                local q = quickButtons[ctrl.id]
-                if q then
-                    setFeature(ctrl, not ctrl.value, true, true)
-                end
-            end
-            moved = false
+        end
+    end)
+
+    -- 使用原生点击事件，彻底规避拖拽冲突，只要发生点击（且不是拖拽），必定触发
+    btn.MouseButton1Click:Connect(function()
+        if moved then return end
+        local q = quickButtons[ctrl.id]
+        if q then
+            setFeature(ctrl, not ctrl.value, true, true)
+        end
+    end)
+
+    btn.TouchTap:Connect(function()
+        if moved then return end
+        local q = quickButtons[ctrl.id]
+        if q then
+            setFeature(ctrl, not ctrl.value, true, true)
         end
     end)
 end
