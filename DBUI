@@ -232,8 +232,9 @@ local function showToast(text)
     bar.AnchorPoint = Vector2.new(1, 0.5)
     bar.Position = UDim2.new(1, 0, 0.5, 0)
     bar.Size = UDim2.fromOffset(3, 32)
-    bar.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+    bar.BackgroundColor3 = C.text
     bar.BackgroundTransparency = 1
+    bar.BorderSizePixel = 0
     bar.ZIndex = 902
     bar.Parent = toast
 
@@ -319,6 +320,7 @@ local islandStroke = makeAnimatedStroke(Island, 1.5)
 local IslandInner = Instance.new("Frame")
 IslandInner.Size = UDim2.fromScale(1, 1)
 IslandInner.BackgroundTransparency = 1
+IslandInner.BorderSizePixel = 0
 IslandInner.Parent = Island
 
 local TimeLabel = Instance.new("TextLabel")
@@ -346,6 +348,7 @@ Div1.Position = UDim2.new(0, 48, 0.5, 0)
 Div1.Size = UDim2.fromOffset(1, 12)
 Div1.BackgroundColor3 = C.text
 Div1.BackgroundTransparency = 0.5
+Div1.BorderSizePixel = 0
 Div1.ZIndex = 52
 Div1.Parent = IslandInner
 
@@ -381,6 +384,7 @@ Div2.Position = UDim2.new(0, 98, 0.5, 0)
 Div2.Size = UDim2.fromOffset(1, 12)
 Div2.BackgroundColor3 = C.text
 Div2.BackgroundTransparency = 0.5
+Div2.BorderSizePixel = 0
 Div2.ZIndex = 52
 Div2.Parent = IslandInner
 
@@ -460,6 +464,7 @@ local SideControls = Instance.new("Frame")
 SideControls.Position = UDim2.new(1, 6, 0, 0)
 SideControls.Size = UDim2.fromOffset(30, 270)
 SideControls.BackgroundTransparency = 1
+SideControls.BorderSizePixel = 0
 SideControls.ZIndex = 30
 SideControls.Parent = Main
 
@@ -525,6 +530,7 @@ end)
 local MainContent = Instance.new("Frame")
 MainContent.Size = UDim2.fromScale(1, 1)
 MainContent.BackgroundTransparency = 1
+MainContent.BorderSizePixel = 0
 MainContent.Parent = Main
 
 local Sidebar = Instance.new("ScrollingFrame")
@@ -547,6 +553,7 @@ local Content = Instance.new("Frame")
 Content.Position = UDim2.fromOffset(130, 8)
 Content.Size = UDim2.new(1, -142, 1, -16)
 Content.BackgroundTransparency = 1
+Content.BorderSizePixel = 0
 Content.Parent = MainContent
 
 local rows = Instance.new("ScrollingFrame")
@@ -569,6 +576,7 @@ ProfileFrame.AnchorPoint = Vector2.new(0, 1)
 ProfileFrame.Position = UDim2.new(0, 12, 1, -8)
 ProfileFrame.Size = UDim2.fromOffset(200, 30)
 ProfileFrame.BackgroundTransparency = 1
+ProfileFrame.BorderSizePixel = 0
 ProfileFrame.Parent = MainContent
 
 local Avatar = Instance.new("ImageLabel")
@@ -606,6 +614,7 @@ RegLabel.TextXAlignment = Enum.TextXAlignment.Left
 RegLabel.Parent = ProfileFrame
 
 local Categories = {}
+local catButtons = {}
 local Controls = {}
 local CurrentCat = nil
 local ctrlCounter = 0
@@ -621,6 +630,7 @@ FuncStack.AnchorPoint = Vector2.new(1, 0)
 FuncStack.Position = UDim2.new(1, -12, 0, 4)
 FuncStack.Size = UDim2.fromOffset(280, FUNC_ITEM_H)
 FuncStack.BackgroundTransparency = 1
+FuncStack.BorderSizePixel = 0
 FuncStack.ZIndex = 300
 FuncStack.Parent = Root
 
@@ -653,11 +663,13 @@ local function addFuncItem(key, name)
     holder.Position = UDim2.new(1, 320, 0, 0)
     holder.Size = UDim2.fromOffset(280, 30)
     holder.BackgroundTransparency = 1
+    holder.BorderSizePixel = 0
     holder.ZIndex = 301
 
     local text = Instance.new("TextLabel")
     text.Size = UDim2.new(1, -10, 1, 0)
     text.BackgroundTransparency = 1
+    text.BorderSizePixel = 0
     text.Text = name
     text.TextColor3 = C.text
     text.TextSize = 18
@@ -673,6 +685,7 @@ local function addFuncItem(key, name)
     bar.Size = UDim2.fromOffset(3, 20)
     bar.BackgroundColor3 = C.text
     bar.BackgroundTransparency = 1
+    bar.BorderSizePixel = 0
     bar.ZIndex = 301
     bar.Parent = holder
 
@@ -733,8 +746,9 @@ local activeQuickDrag = nil
 
 local function makeQuickButton(ctrl)
     if quickButtons[ctrl.id] then return end
+    local iconAsset = ctrl.icon and GetIconAsset(ctrl.icon)
     local bounds = TextService:GetTextSize(ctrl.title, 13, UI_FONT, Vector2.new(1000, 100))
-    local btnWidth = math.max(60, bounds.X + 24)
+    local btnWidth = math.max(60, bounds.X + (iconAsset and 44 or 24))
     local btn = Instance.new("TextButton")
     btn.AnchorPoint = Vector2.new(0.5, 0.5)
     btn.Position = UDim2.fromScale(0.25 + math.random() * 0.5, 0.30 + math.random() * 0.40)
@@ -742,7 +756,7 @@ local function makeQuickButton(ctrl)
     btn.BackgroundColor3 = C.panel
     btn.BackgroundTransparency = 0.55
     btn.BorderSizePixel = 0
-    btn.Text = ctrl.title
+    btn.Text = iconAsset and "" or ctrl.title
     btn.TextColor3 = C.text
     btn.TextSize = 13
     btn.Font = UI_FONT
@@ -751,25 +765,63 @@ local function makeQuickButton(ctrl)
     btn.Parent = Root
     addCorner(btn, 15)
 
+    local iconLbl, textLbl
+    if iconAsset then
+        iconLbl = Instance.new("ImageLabel")
+        iconLbl.Size = UDim2.fromOffset(14, 14)
+        iconLbl.Position = UDim2.new(0, 8, 0.5, -7)
+        iconLbl.BackgroundTransparency = 1
+        iconLbl.ImageColor3 = C.text
+        iconLbl.ZIndex = 251
+        if ApplyIconTo(iconLbl, iconAsset) then
+            iconLbl.Parent = btn
+            textLbl = Instance.new("TextLabel")
+            textLbl.Position = UDim2.fromOffset(26, 0)
+            textLbl.Size = UDim2.new(1, -30, 1, 0)
+            textLbl.BackgroundTransparency = 1
+            textLbl.Text = ctrl.title
+            textLbl.TextColor3 = C.text
+            textLbl.TextSize = 13
+            textLbl.Font = UI_FONT
+            textLbl.TextXAlignment = Enum.TextXAlignment.Left
+            textLbl.ZIndex = 251
+            textLbl.Parent = btn
+        else
+            iconLbl:Destroy()
+            iconLbl = nil
+            btn.Text = ctrl.title
+        end
+    end
+
     local border = Instance.new("Frame")
     border.Size = UDim2.fromScale(1, 1)
     border.BackgroundTransparency = 1
+    border.BorderSizePixel = 0
     border.Parent = btn
     addCorner(border, 15)
 
     local staticStroke = Instance.new("UIStroke")
     staticStroke.Thickness = 1.5
-    staticStroke.Color = C.dim2
-    staticStroke.Transparency = 0.15
+    staticStroke.Color = C.text
+    staticStroke.Transparency = 0.85
     staticStroke.Parent = border
 
     local animStroke = makeAnimatedStroke(btn, 1.5)
     animStroke.Transparency = 1
 
+    local isActive = ctrl.value == true
     quickButtons[ctrl.id] = {
-        btn = btn, ctrl = ctrl, active = false,
+        btn = btn, ctrl = ctrl, active = isActive,
         staticStroke = staticStroke, animStroke = animStroke,
+        iconLbl = iconLbl, textLbl = textLbl,
     }
+
+    if isActive then
+        animStroke.Transparency = 0
+        staticStroke.Transparency = 1
+        btn.BackgroundTransparency = 0.45
+        addFuncItem(ctrl.id, ctrl.title)
+    end
 
     local dragging, dragInput, dragStart, startPos, moved, lastDragTime = false, nil, nil, nil, false, 0
 
@@ -822,21 +874,7 @@ local function makeQuickButton(ctrl)
         if not q then return end
         local newState = not q.active
         playQuickSound(newState)
-        showToast(newState and "已开启" or "已关闭")
-        if newState then
-            addFuncItem(ctrl.id, ctrl.title)
-            TweenService:Create(q.animStroke, TweenInfo.new(0.3), {Transparency = 0}):Play()
-            TweenService:Create(q.staticStroke, TweenInfo.new(0.3), {Transparency = 1}):Play()
-            TweenService:Create(q.btn, TweenInfo.new(0.3), {BackgroundTransparency = 0.45}):Play()
-        else
-            removeFuncItem(ctrl.id)
-            TweenService:Create(q.animStroke, TweenInfo.new(0.3), {Transparency = 1}):Play()
-            TweenService:Create(q.staticStroke, TweenInfo.new(0.3), {Transparency = 0.15}):Play()
-            TweenService:Create(q.btn, TweenInfo.new(0.3), {BackgroundTransparency = 0.55}):Play()
-        end
-        q.active = newState
-        ctrl.value = newState
-        if ctrl.callback then ctrl.callback(newState) end
+        setFeature(ctrl, newState, false)
     end)
 end
 
@@ -845,8 +883,14 @@ local function removeQuickButton(ctrl)
     if not q then return end
     quickButtons[ctrl.id] = nil
     removeFuncItem(ctrl.id)
-    TweenService:Create(q.btn, TweenInfo.new(0.25, Enum.EasingStyle.Quint, Enum.EasingDirection.In),
-        {BackgroundTransparency = 1, TextTransparency = 1}):Play()
+    local tInfo = TweenInfo.new(0.25, Enum.EasingStyle.Quint, Enum.EasingDirection.In)
+    TweenService:Create(q.btn, tInfo, {BackgroundTransparency = 1, TextTransparency = 1}):Play()
+    if q.iconLbl and q.iconLbl.Parent then
+        TweenService:Create(q.iconLbl, tInfo, {ImageTransparency = 1}):Play()
+    end
+    if q.textLbl and q.textLbl.Parent then
+        TweenService:Create(q.textLbl, tInfo, {TextTransparency = 1}):Play()
+    end
     task.delay(0.25, function() if q.btn then q.btn:Destroy() end end)
 end
 
@@ -864,11 +908,27 @@ end
 local function setFeature(ctrl, on, silent)
     ctrl.value = on
     applyToggleVisual(ctrl)
-    if on then
-        if not quickButtons[ctrl.id] then makeQuickButton(ctrl) end
-    else
-        if quickButtons[ctrl.id] then removeQuickButton(ctrl) end
+    if ctrl.type == "Toggle" then
+        if on then
+            if not quickButtons[ctrl.id] then
+                makeQuickButton(ctrl)
+            else
+                local q = quickButtons[ctrl.id]
+                if not q.active then
+                    q.active = true
+                    TweenService:Create(q.animStroke, TweenInfo.new(0.3), {Transparency = 0}):Play()
+                    TweenService:Create(q.staticStroke, TweenInfo.new(0.3), {Transparency = 1}):Play()
+                    TweenService:Create(q.btn, TweenInfo.new(0.3), {BackgroundTransparency = 0.45}):Play()
+                    addFuncItem(ctrl.id, ctrl.title)
+                end
+            end
+        else
+            if quickButtons[ctrl.id] then
+                removeQuickButton(ctrl)
+            end
+        end
     end
+    if ctrl.callback then ctrl.callback(on) end
     if not silent then showToast(on and "已添加" or "已移除") end
     if refreshSearchDots then refreshSearchDots() end
 end
@@ -925,7 +985,9 @@ end)
 
 ClearBtn.Activated:Connect(function()
     for _, ctrl in ipairs(Controls) do
-        if ctrl.type == "Toggle" and ctrl.value then setFeature(ctrl, false, true) end
+        if ctrl.type == "Toggle" and ctrl.value then
+            setFeature(ctrl, false, true)
+        end
     end
     showToast("已清理快捷按钮")
 end)
@@ -961,6 +1023,7 @@ local function makeIcon(parent, iconName, color, px)
     icon.Size = UDim2.fromOffset(px or 14, px or 14)
     icon.Position = UDim2.new(0, 6, 0.5, -(px or 14) / 2)
     icon.BackgroundTransparency = 1
+    icon.BorderSizePixel = 0
     icon.ImageColor3 = color or C.text
     if ApplyIconTo(icon, asset) then
         icon.Parent = parent
@@ -975,6 +1038,7 @@ local function makeToggleRow(ctrl)
     row.Size = UDim2.new(1, 0, 0, 26)
     row.BackgroundColor3 = C.btn
     row.BackgroundTransparency = 0.5
+    row.BorderSizePixel = 0
     row.GroupTransparency = 1
     row.Parent = rows
     addCorner(row, 10)
@@ -985,6 +1049,7 @@ local function makeToggleRow(ctrl)
     label.Position = UDim2.fromOffset(textX, 0)
     label.Size = UDim2.new(1, -textX - 44, 1, 0)
     label.BackgroundTransparency = 1
+    label.BorderSizePixel = 0
     label.Text = ctrl.title
     label.TextColor3 = C.text
     label.TextSize = 12
@@ -998,6 +1063,7 @@ local function makeToggleRow(ctrl)
     track.Size = UDim2.fromOffset(32, 18)
     track.BackgroundColor3 = ctrl.value and accent or C.btn
     track.BackgroundTransparency = ctrl.value and 0.15 or 0.6
+    track.BorderSizePixel = 0
     track.Parent = row
     addCorner(track, 10)
 
@@ -1005,6 +1071,7 @@ local function makeToggleRow(ctrl)
     knob.Size = UDim2.fromOffset(12, 12)
     knob.Position = UDim2.fromOffset(ctrl.value and 16 or 3, 3)
     knob.BackgroundColor3 = C.text
+    knob.BorderSizePixel = 0
     knob.Parent = track
     addCorner(knob, 999)
 
@@ -1014,6 +1081,7 @@ local function makeToggleRow(ctrl)
     hit.Size = UDim2.fromScale(1, 1)
     hit.BackgroundTransparency = 1
     hit.Text = ""
+    hit.BorderSizePixel = 0
     hit.Parent = track
 
     hit.Activated:Connect(function() setFeature(ctrl, not ctrl.value, false) end)
@@ -1028,6 +1096,7 @@ local function makeInputRow(ctrl)
     row.Size = UDim2.new(1, 0, 0, 26)
     row.BackgroundColor3 = C.btn
     row.BackgroundTransparency = 0.5
+    row.BorderSizePixel = 0
     row.GroupTransparency = 1
     row.Parent = rows
     addCorner(row, 10)
@@ -1038,6 +1107,7 @@ local function makeInputRow(ctrl)
     label.Position = UDim2.fromOffset(textX, 0)
     label.Size = UDim2.fromOffset(90, 26)
     label.BackgroundTransparency = 1
+    label.BorderSizePixel = 0
     label.Text = ctrl.title
     label.TextColor3 = C.text
     label.TextSize = 12
@@ -1051,6 +1121,7 @@ local function makeInputRow(ctrl)
     box.Size = UDim2.fromOffset(100, 18)
     box.BackgroundColor3 = C.btn
     box.BackgroundTransparency = 0.5
+    box.BorderSizePixel = 0
     box.Text = tostring(ctrl.value)
     box.PlaceholderText = ctrl.placeholder or "输入..."
     box.PlaceholderColor3 = C.dim
@@ -1081,6 +1152,7 @@ local function makeSliderRow(ctrl)
     row.Size = UDim2.new(1, 0, 0, 26)
     row.BackgroundColor3 = C.btn
     row.BackgroundTransparency = 0.5
+    row.BorderSizePixel = 0
     row.GroupTransparency = 1
     row.Parent = rows
     addCorner(row, 10)
@@ -1091,6 +1163,7 @@ local function makeSliderRow(ctrl)
     label.Position = UDim2.fromOffset(textX, 0)
     label.Size = UDim2.fromOffset(60, 26)
     label.BackgroundTransparency = 1
+    label.BorderSizePixel = 0
     label.Text = ctrl.title
     label.TextColor3 = C.text
     label.TextSize = 12
@@ -1103,6 +1176,7 @@ local function makeSliderRow(ctrl)
     numBtn.Position = UDim2.new(1, -104, 0.5, 0)
     numBtn.Size = UDim2.fromOffset(26, 16)
     numBtn.BackgroundTransparency = 1
+    numBtn.BorderSizePixel = 0
     numBtn.Text = tostring(ctrl.value)
     numBtn.TextColor3 = C.text
     numBtn.TextSize = 11
@@ -1116,6 +1190,7 @@ local function makeSliderRow(ctrl)
     numBox.Size = UDim2.fromOffset(26, 16)
     numBox.BackgroundColor3 = C.btn
     numBox.BackgroundTransparency = 0.3
+    numBox.BorderSizePixel = 0
     numBox.Text = tostring(ctrl.value)
     numBox.TextColor3 = C.text
     numBox.TextSize = 11
@@ -1132,6 +1207,7 @@ local function makeSliderRow(ctrl)
     track.Size = UDim2.fromOffset(88, 4)
     track.BackgroundColor3 = C.divider
     track.BackgroundTransparency = 0.2
+    track.BorderSizePixel = 0
     track.Parent = row
     addCorner(track, 3)
 
@@ -1139,6 +1215,7 @@ local function makeSliderRow(ctrl)
     local fill = Instance.new("Frame")
     fill.Size = UDim2.fromScale(pct, 1)
     fill.BackgroundColor3 = accent
+    fill.BorderSizePixel = 0
     fill.Parent = track
     addCorner(fill, 3)
     table.insert(accentFills, fill)
@@ -1148,6 +1225,7 @@ local function makeSliderRow(ctrl)
     knob.Position = UDim2.fromScale(pct, 0.5)
     knob.Size = UDim2.fromOffset(12, 12)
     knob.BackgroundColor3 = C.text
+    knob.BorderSizePixel = 0
     knob.Parent = track
     addCorner(knob, 999)
 
@@ -1157,6 +1235,7 @@ local function makeSliderRow(ctrl)
     hit.Size = UDim2.fromOffset(96, 22)
     hit.BackgroundTransparency = 1
     hit.Text = ""
+    hit.BorderSizePixel = 0
     hit.Parent = row
 
     local function setValue(v)
@@ -1205,6 +1284,7 @@ local function makeDropdownRow(ctrl)
     row.Size = UDim2.new(1, 0, 0, 26)
     row.BackgroundColor3 = C.btn
     row.BackgroundTransparency = 0.5
+    row.BorderSizePixel = 0
     row.GroupTransparency = 1
     row.Parent = rows
     addCorner(row, 10)
@@ -1215,6 +1295,7 @@ local function makeDropdownRow(ctrl)
     label.Position = UDim2.fromOffset(textX, 0)
     label.Size = UDim2.fromOffset(60, 26)
     label.BackgroundTransparency = 1
+    label.BorderSizePixel = 0
     label.Text = ctrl.title
     label.TextColor3 = C.text
     label.TextSize = 12
@@ -1228,6 +1309,7 @@ local function makeDropdownRow(ctrl)
     btn.Size = UDim2.fromOffset(100, 18)
     btn.BackgroundColor3 = C.btn
     btn.BackgroundTransparency = 0.5
+    btn.BorderSizePixel = 0
     btn.Text = tostring(ctrl.value) .. "  ▼"
     btn.TextColor3 = C.text
     btn.TextSize = 11
@@ -1265,6 +1347,7 @@ local function makeDropdownRow(ctrl)
             optRow.Size = UDim2.new(1, 0, 0, 26)
             optRow.BackgroundColor3 = C.btn
             optRow.BackgroundTransparency = 0.65
+            optRow.BorderSizePixel = 0
             optRow.GroupTransparency = 1
             optRow.Parent = rows
             addCorner(optRow, 10)
@@ -1273,6 +1356,7 @@ local function makeDropdownRow(ctrl)
             optLabel.Position = UDim2.fromOffset(8, 0)
             optLabel.Size = UDim2.new(1, -16, 1, 0)
             optLabel.BackgroundTransparency = 1
+            optLabel.BorderSizePixel = 0
             optLabel.Text = tostring(opt)
             optLabel.TextColor3 = C.text
             optLabel.TextSize = 12
@@ -1284,6 +1368,7 @@ local function makeDropdownRow(ctrl)
             hit.Size = UDim2.fromScale(1, 1)
             hit.BackgroundTransparency = 1
             hit.Text = ""
+            hit.BorderSizePixel = 0
             hit.Parent = optRow
 
             hit.Activated:Connect(function()
@@ -1313,7 +1398,7 @@ renderCategory = function(catIndex)
     local cat = Categories[catIndex]
     if not cat then return end
 
-    for i, btn in ipairs(cat.buttonList) do
+    for i, btn in ipairs(catButtons) do
         btn.btn.BackgroundTransparency = (i == catIndex) and 0.5 or 1
         if btn.textLbl then
             btn.textLbl.TextColor3 = (i == catIndex) and C.text or C.dim
@@ -1338,9 +1423,7 @@ renderCategory = function(catIndex)
 end
 
 local function animateSidebar()
-    local cat = Categories[CurrentCat]
-    if not cat then return end
-    for i, btn in ipairs(cat.buttonList) do
+    for i, btn in ipairs(catButtons) do
         btn.btn.Position = UDim2.fromOffset(0, (i - 1) * 26 + 10)
         btn.btn.BackgroundTransparency = 1
         if btn.textLbl then btn.textLbl.TextTransparency = 1 end
@@ -1363,6 +1446,7 @@ SearchBar.Position = UDim2.new(1, -10, 0, -40)
 SearchBar.Size = UDim2.fromOffset(150, 24)
 SearchBar.BackgroundColor3 = C.panel
 SearchBar.BackgroundTransparency = 0.6
+SearchBar.BorderSizePixel = 0
 SearchBar.Visible = false
 SearchBar.ZIndex = 400
 addCorner(SearchBar, 12)
@@ -1373,6 +1457,7 @@ local SearchBox = Instance.new("TextBox")
 SearchBox.Size = UDim2.new(1, -12, 1, 0)
 SearchBox.Position = UDim2.fromOffset(6, 0)
 SearchBox.BackgroundTransparency = 1
+SearchBox.BorderSizePixel = 0
 SearchBox.Text = ""
 SearchBox.PlaceholderText = "搜索功能"
 SearchBox.PlaceholderColor3 = C.dim
@@ -1390,6 +1475,7 @@ SearchResults.Position = UDim2.new(1, -10, 0, 40)
 SearchResults.Size = UDim2.fromOffset(190, 0)
 SearchResults.BackgroundColor3 = C.panel
 SearchResults.BackgroundTransparency = 0.55
+SearchResults.BorderSizePixel = 0
 SearchResults.ScrollBarThickness = 2
 SearchResults.ScrollBarImageColor3 = C.divider
 SearchResults.CanvasSize = UDim2.fromOffset(0, 0)
@@ -1430,6 +1516,7 @@ local function updateSearch()
             item.Size = UDim2.new(1, 0, 0, 24)
             item.BackgroundColor3 = C.btn
             item.BackgroundTransparency = 0.6
+            item.BorderSizePixel = 0
             item.LayoutOrder = count
             item.ZIndex = 403
             addCorner(item, 8)
@@ -1438,6 +1525,7 @@ local function updateSearch()
             text.Position = UDim2.fromOffset(8, 0)
             text.Size = UDim2.new(1, -44, 1, 0)
             text.BackgroundTransparency = 1
+            text.BorderSizePixel = 0
             text.Text = ctrl.title
             text.TextColor3 = C.text
             text.TextSize = 12
@@ -1452,6 +1540,7 @@ local function updateSearch()
             hit.Size = UDim2.fromOffset(26, 26)
             hit.BackgroundTransparency = 1
             hit.Text = ""
+            hit.BorderSizePixel = 0
             hit.ZIndex = 405
             hit.Parent = item
 
@@ -1460,6 +1549,7 @@ local function updateSearch()
             dot.Position = UDim2.fromScale(0.5, 0.5)
             dot.Size = UDim2.fromOffset(14, 14)
             dot.BackgroundColor3 = ctrl.value and accent or Color3.fromRGB(120, 120, 120)
+            dot.BorderSizePixel = 0
             dot.ZIndex = 406
             dot.Parent = hit
             addCorner(dot, 999)
@@ -1470,7 +1560,7 @@ local function updateSearch()
         end
     end
     if count == 0 then SearchResults.Visible = false; return end
-    local totalH = count * 24 + 8
+    local totalH = count * 24
     SearchResults.Size = UDim2.fromOffset(190, math.min(totalH, 150))
     SearchResults.CanvasSize = UDim2.fromOffset(0, totalH)
     SearchResults.Visible = true
@@ -1501,6 +1591,7 @@ ColorPanel.Position = UDim2.new(1, -10, 1, -10)
 ColorPanel.Size = UDim2.fromOffset(COLOR_W, COLOR_CLOSED_H)
 ColorPanel.BackgroundColor3 = C.panel
 ColorPanel.BackgroundTransparency = 0.6
+ColorPanel.BorderSizePixel = 0
 ColorPanel.ClipsDescendants = true
 ColorPanel.Visible = false
 ColorPanel.ZIndex = 340
@@ -1510,6 +1601,7 @@ makeAnimatedStroke(ColorPanel, 1.5)
 local ColorBody = Instance.new("Frame")
 ColorBody.Size = UDim2.new(1, 0, 0, 128)
 ColorBody.BackgroundTransparency = 1
+ColorBody.BorderSizePixel = 0
 ColorBody.Visible = false
 ColorBody.ZIndex = 341
 ColorBody.Parent = ColorPanel
@@ -1519,6 +1611,7 @@ ColorHeader.AnchorPoint = Vector2.new(0, 1)
 ColorHeader.Position = UDim2.new(0, 0, 1, 0)
 ColorHeader.Size = UDim2.new(1, 0, 0, 28)
 ColorHeader.BackgroundTransparency = 1
+ColorHeader.BorderSizePixel = 0
 ColorHeader.ZIndex = 341
 ColorHeader.Parent = ColorPanel
 
@@ -1539,6 +1632,7 @@ ColorToggle.AnchorPoint = Vector2.new(1, 0.5)
 ColorToggle.Position = UDim2.new(1, -4, 0.5, 0)
 ColorToggle.Size = UDim2.fromOffset(40, 28)
 ColorToggle.BackgroundTransparency = 1
+ColorToggle.BorderSizePixel = 0
 ColorToggle.Text = "▲"
 ColorToggle.TextColor3 = C.text
 ColorToggle.TextSize = 16
@@ -1552,6 +1646,7 @@ HexBox.Position = UDim2.fromOffset(8, 8)
 HexBox.Size = UDim2.new(1, -16, 0, 22)
 HexBox.BackgroundColor3 = C.btn
 HexBox.BackgroundTransparency = 0.5
+HexBox.BorderSizePixel = 0
 HexBox.Text = accentHex
 HexBox.TextColor3 = C.text
 HexBox.TextSize = 11
@@ -1597,6 +1692,7 @@ local function makeColorSlider(y, labelText, tint, index)
     lab.Position = UDim2.fromOffset(8, y)
     lab.Size = UDim2.fromOffset(16, 22)
     lab.BackgroundTransparency = 1
+    lab.BorderSizePixel = 0
     lab.Text = labelText
     lab.TextColor3 = C.text
     lab.TextSize = 11
@@ -1608,12 +1704,14 @@ local function makeColorSlider(y, labelText, tint, index)
     track.Position = UDim2.fromOffset(28, y + 9)
     track.Size = UDim2.fromOffset(82, 4)
     track.BackgroundColor3 = C.divider
+    track.BorderSizePixel = 0
     track.ZIndex = 342
     track.Parent = ColorBody
 
     local fill = Instance.new("Frame")
     fill.Size = UDim2.fromScale(0, 1)
     fill.BackgroundColor3 = tint
+    fill.BorderSizePixel = 0
     fill.ZIndex = 343
     fill.Parent = track
 
@@ -1622,6 +1720,7 @@ local function makeColorSlider(y, labelText, tint, index)
     knob.Position = UDim2.fromScale(0, 0.5)
     knob.Size = UDim2.fromOffset(10, 10)
     knob.BackgroundColor3 = C.text
+    knob.BorderSizePixel = 0
     knob.ZIndex = 344
     knob.Parent = track
     addCorner(knob, 999)
@@ -1630,6 +1729,7 @@ local function makeColorSlider(y, labelText, tint, index)
     num.Position = UDim2.fromOffset(114, y)
     num.Size = UDim2.fromOffset(30, 22)
     num.BackgroundTransparency = 1
+    num.BorderSizePixel = 0
     num.Text = "0"
     num.TextColor3 = C.text
     num.TextSize = 10
@@ -1649,6 +1749,7 @@ local function makeColorSlider(y, labelText, tint, index)
     hit.Size = UDim2.fromOffset(92, 22)
     hit.BackgroundTransparency = 1
     hit.Text = ""
+    hit.BorderSizePixel = 0
     hit.ZIndex = 345
     hit.Parent = ColorBody
 
@@ -1747,13 +1848,14 @@ if type(readfile) == "function" and type(isfile) == "function" then
 end
 
 local CFG_W = 170
-local CFG_OPEN_H = 288
+local CFG_OPEN_H = 260
 
 local CfgPanel = Instance.new("Frame")
 CfgPanel.Position = UDim2.fromOffset(12, 70)
 CfgPanel.Size = UDim2.fromOffset(CFG_W, 24)
 CfgPanel.BackgroundColor3 = C.panel
 CfgPanel.BackgroundTransparency = 0.6
+CfgPanel.BorderSizePixel = 0
 CfgPanel.ClipsDescendants = true
 CfgPanel.Visible = false
 CfgPanel.ZIndex = 340
@@ -1765,6 +1867,7 @@ local cfgHome = CfgPanel.Position
 local CfgHeader = Instance.new("Frame")
 CfgHeader.Size = UDim2.new(1, 0, 0, 24)
 CfgHeader.BackgroundTransparency = 1
+CfgHeader.BorderSizePixel = 0
 CfgHeader.ZIndex = 341
 CfgHeader.Parent = CfgPanel
 
@@ -1785,6 +1888,7 @@ CfgToggle.AnchorPoint = Vector2.new(1, 0.5)
 CfgToggle.Position = UDim2.new(1, -4, 0.5, 0)
 CfgToggle.Size = UDim2.fromOffset(40, 28)
 CfgToggle.BackgroundTransparency = 1
+CfgToggle.BorderSizePixel = 0
 CfgToggle.Text = "▼"
 CfgToggle.TextColor3 = C.text
 CfgToggle.TextSize = 16
@@ -1797,6 +1901,7 @@ CfgList.Position = UDim2.fromOffset(6, 28)
 CfgList.Size = UDim2.new(1, -12, 0, 96)
 CfgList.BackgroundColor3 = C.btn
 CfgList.BackgroundTransparency = 0.65
+CfgList.BorderSizePixel = 0
 CfgList.ScrollBarThickness = 2
 CfgList.ScrollBarImageColor3 = C.divider
 CfgList.CanvasSize = UDim2.fromOffset(0, 0)
@@ -1815,6 +1920,7 @@ CfgNameBox.Position = UDim2.fromOffset(6, 130)
 CfgNameBox.Size = UDim2.new(1, -12, 0, 22)
 CfgNameBox.BackgroundColor3 = C.btn
 CfgNameBox.BackgroundTransparency = 0.5
+CfgNameBox.BorderSizePixel = 0
 CfgNameBox.Text = ""
 CfgNameBox.PlaceholderText = "配置名称"
 CfgNameBox.PlaceholderColor3 = C.dim
@@ -1838,6 +1944,7 @@ local function makeCfgButton(text, y, fn)
     b.Size = UDim2.new(1, -12, 0, 22)
     b.BackgroundColor3 = C.btn
     b.BackgroundTransparency = 0.55
+    b.BorderSizePixel = 0
     b.Text = text
     b.TextColor3 = C.text
     b.TextSize = 11
@@ -1859,6 +1966,7 @@ refreshConfigList = function()
         row.Size = UDim2.new(1, 0, 0, 22)
         row.BackgroundColor3 = (selectedConfig == i) and accent or C.btn
         row.BackgroundTransparency = (selectedConfig == i) and 0.5 or 0.7
+        row.BorderSizePixel = 0
         row.LayoutOrder = i
         row.ZIndex = 343
         addCorner(row, 8)
@@ -1867,6 +1975,7 @@ refreshConfigList = function()
         label.Position = UDim2.fromOffset(6, 0)
         label.Size = UDim2.new(1, -12, 1, 0)
         label.BackgroundTransparency = 1
+        label.BorderSizePixel = 0
         label.Text = tostring(cfg.name)
         label.TextColor3 = C.text
         label.TextSize = 11
@@ -1880,6 +1989,7 @@ refreshConfigList = function()
         pick.Size = UDim2.fromScale(1, 1)
         pick.BackgroundTransparency = 1
         pick.Text = ""
+        pick.BorderSizePixel = 0
         pick.ZIndex = 345
         pick.Parent = row
 
@@ -1963,6 +2073,8 @@ end
 CfgPanel.Parent = Root
 refreshConfigList()
 
+local introFinished = false
+local pendingOpen = false
 local expanded = false
 local morphing = false
 
@@ -2004,6 +2116,10 @@ local function animateTopPills()
 end
 
 openMain = function()
+    if not introFinished then
+        pendingOpen = true
+        return
+    end
     if expanded or morphing then return end
     expanded = true; morphing = true
     playToggleSound(true)
@@ -2183,6 +2299,7 @@ local IntroOverlay = Instance.new("Frame")
 IntroOverlay.Size = UDim2.fromScale(1, 1)
 IntroOverlay.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
 IntroOverlay.BackgroundTransparency = 0.5
+IntroOverlay.BorderSizePixel = 0
 IntroOverlay.ZIndex = 990
 IntroOverlay.Parent = Root
 
@@ -2192,6 +2309,7 @@ IntroBorder.Position = UDim2.fromScale(0.5, 0.5)
 IntroBorder.Size = UDim2.fromScale(1, 1)
 IntroBorder.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
 IntroBorder.BackgroundTransparency = 1
+IntroBorder.BorderSizePixel = 0
 IntroBorder.ZIndex = 995
 IntroBorder.Parent = Root
 addCorner(IntroBorder, IslandH / 2)
@@ -2202,6 +2320,7 @@ IntroText.AnchorPoint = Vector2.new(0.5, 0.5)
 IntroText.Position = UDim2.fromScale(0.5, 0.5)
 IntroText.Size = UDim2.fromOffset(600, 200)
 IntroText.BackgroundTransparency = 1
+IntroText.BorderSizePixel = 0
 IntroText.Text = ""
 IntroText.TextColor3 = C.text
 IntroText.TextSize = 34
@@ -2229,6 +2348,7 @@ task.delay(2.5, function()
     TweenService:Create(IntroText, TweenInfo.new(2.5, Enum.EasingStyle.Sine, Enum.EasingDirection.Out),
         {TextTransparency = 1}):Play()
     task.delay(4.0, function()
+        introFinished = true
         Island.Visible = true
         IntroBorder.BackgroundTransparency = 1
         TweenService:Create(introStroke, TweenInfo.new(0.3), {Transparency = 1}):Play()
@@ -2236,6 +2356,10 @@ task.delay(2.5, function()
             if IntroBorder then IntroBorder:Destroy() end
             if IntroOverlay then IntroOverlay:Destroy() end
             if IntroText then IntroText:Destroy() end
+            if pendingOpen then
+                pendingOpen = false
+                openMain()
+            end
         end)
     end)
 end)
@@ -2258,6 +2382,7 @@ function Library:Window(opts)
         titleLabel.Position = UDim2.fromOffset(12, 8)
         titleLabel.Size = UDim2.fromOffset(104, 18)
         titleLabel.BackgroundTransparency = 1
+        titleLabel.BorderSizePixel = 0
         titleLabel.Text = opts.Title
         titleLabel.TextColor3 = C.text
         titleLabel.TextSize = 15
@@ -2280,7 +2405,6 @@ function Library:Window(opts)
             title = catOpts.Title or ("分类" .. idx),
             icon = catOpts.Icon,
             controls = {},
-            buttonList = {},
         }
         table.insert(Categories, cat)
 
@@ -2289,6 +2413,7 @@ function Library:Window(opts)
         btn.Position = UDim2.fromOffset(0, (idx - 1) * 26)
         btn.BackgroundColor3 = C.btn
         btn.BackgroundTransparency = 1
+        btn.BorderSizePixel = 0
         btn.Text = ""
         btn.Parent = Sidebar
         addCorner(btn, 10)
@@ -2301,6 +2426,7 @@ function Library:Window(opts)
             iconLbl.Size = UDim2.fromOffset(14, 14)
             iconLbl.Position = UDim2.new(0, 6, 0.5, -7)
             iconLbl.BackgroundTransparency = 1
+            iconLbl.BorderSizePixel = 0
             iconLbl.ImageColor3 = C.dim
             if ApplyIconTo(iconLbl, iconAsset) then
                 iconLbl.Parent = btn
@@ -2315,6 +2441,7 @@ function Library:Window(opts)
         textLbl.Position = UDim2.fromOffset(textX, 0)
         textLbl.Size = UDim2.new(1, -textX - 4, 1, 0)
         textLbl.BackgroundTransparency = 1
+        textLbl.BorderSizePixel = 0
         textLbl.Text = cat.title
         textLbl.TextColor3 = C.dim
         textLbl.TextSize = 12
@@ -2322,7 +2449,7 @@ function Library:Window(opts)
         textLbl.TextXAlignment = Enum.TextXAlignment.Left
         textLbl.Parent = btn
 
-        cat.buttonList[idx] = {btn = btn, textLbl = textLbl, iconLbl = iconLbl}
+        catButtons[idx] = {btn = btn, textLbl = textLbl, iconLbl = iconLbl}
 
         btn.Activated:Connect(function() renderCategory(idx) end)
 
