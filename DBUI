@@ -770,7 +770,11 @@ local function makeQuickButton(ctrl)
     if quickButtons[ctrl.id] then return end
     local iconAsset = ctrl.icon and GetIconAsset(ctrl.icon)
     local bounds = TextService:GetTextSize(ctrl.title, 13, UI_FONT, Vector2.new(1000, 100))
-    local btnWidth = math.max(60, bounds.X + (iconAsset and 44 or 24))
+    local textW = math.ceil(bounds.X)
+    
+    -- 完美对称的计算：左边距 8 + 图标 14 + 间距 8 + 文字宽度 + 右边距 12
+    local btnWidth = math.max(60, iconAsset and (30 + textW + 12) or (textW + 24))
+    
     local btn = Instance.new("TextButton")
     btn.AnchorPoint = Vector2.new(0.5, 0.5)
     btn.Position = UDim2.fromScale(0.25 + math.random() * 0.5, 0.30 + math.random() * 0.40)
@@ -800,8 +804,8 @@ local function makeQuickButton(ctrl)
         if ApplyIconTo(iconLbl, iconAsset) then
             iconLbl.Parent = btn
             textLbl = Instance.new("TextLabel")
-            textLbl.Position = UDim2.fromOffset(26, 0)
-            textLbl.Size = UDim2.new(1, -30, 1, 0)
+            textLbl.Position = UDim2.fromOffset(30, 0)
+            textLbl.Size = UDim2.fromOffset(textW, 30)
             textLbl.BackgroundTransparency = 1
             textLbl.BorderSizePixel = 0
             textLbl.Text = ctrl.title
@@ -852,7 +856,7 @@ local function makeQuickButton(ctrl)
 
     btn.InputBegan:Connect(function(input)
         if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-            if dragInput then return end -- 如果当前已经有手指在拖拽，忽略第二根手指
+            if dragInput then return end
             dragInput = input
             dragStart = input.Position
             startPos = btn.Position
@@ -862,7 +866,6 @@ local function makeQuickButton(ctrl)
     end)
 
     UIS.InputChanged:Connect(function(input)
-        -- 严格锁定最初的 dragInput，防止多指乱飞
         if not dragging or input ~= dragInput then return end
         if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
             local delta = input.Position - dragStart
@@ -870,7 +873,6 @@ local function makeQuickButton(ctrl)
                 moved = true
             end
             if moved then
-                -- 直接在原有 UDim2 上增加偏移量，这样绝不会乱跳
                 btn.Position = UDim2.new(
                     startPos.X.Scale, startPos.X.Offset + delta.X,
                     startPos.Y.Scale, startPos.Y.Offset + delta.Y
@@ -885,7 +887,6 @@ local function makeQuickButton(ctrl)
         dragInput = nil
         
         if not moved then
-            -- 没有移动，判定为点击开关
             local q = quickButtons[ctrl.id]
             if q then
                 q.active = not q.active
