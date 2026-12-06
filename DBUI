@@ -12,21 +12,6 @@ local TextService = game:GetService("TextService")
 
 local LP = Players.LocalPlayer
 
--- ==================== 默认左上角图片下载 ====================
-local DEFAULT_ICON_URL = "https://i.imgs.ovh/2026/12/06/d2d4d368f8c1a5abc49dd6787c62165a.jpg"
-local DEFAULT_ICON = DEFAULT_ICON_URL
-if getcustomasset and writefile and isfolder and isfile then
-    pcall(function()
-        if not isfolder("DBUI") then makefolder("DBUI") end
-        local path = "DBUI/default_icon.png"
-        if not isfile(path) then
-            writefile(path, game:HttpGet(DEFAULT_ICON_URL))
-        end
-        DEFAULT_ICON = getcustomasset(path)
-    end)
-end
-
--- ==================== Lucide 图标加载 ====================
 local IconsV2
 do
     local ok, res = pcall(function()
@@ -42,7 +27,6 @@ local iconCache = {}
 local function GetIconAsset(name)
     if not name or type(name) ~= "string" then return nil end
     if name:match("^rbxasset") or name:match("^http") then return name end
-    
     local clean = name:match("^lucide:(.+)$") or name
     if iconCache[clean] ~= nil then return iconCache[clean] or nil end
     if not IconsV2 then iconCache[clean] = false; return nil end
@@ -899,19 +883,8 @@ local function makeQuickButton(ctrl)
         if os.clock() - lastDragTime < 0.25 then return end
         local q = quickButtons[ctrl.id]
         if not q then return end
-        local newState = not q.active
-        playQuickSound(newState)
-        q.active = newState
-        applyQuickVisual(q, newState)
-        if newState then
-            if not getFuncIndex(ctrl.id) then addFuncItem(ctrl.id, ctrl.title) end
-        else
-            if getFuncIndex(ctrl.id) then removeFuncItem(ctrl.id) end
-        end
-        ctrl.value = newState
-        applyToggleVisual(ctrl)
-        if ctrl.callback then ctrl.callback(newState) end
-        if refreshSearchDots then refreshSearchDots() end
+        
+        setFeature(ctrl, not ctrl.value, true, true)
     end)
 end
 
@@ -942,7 +915,7 @@ local function applyToggleVisual(ctrl)
         {Position = UDim2.fromOffset(ctrl.value and 17 or 3, 3)}):Play()
 end
 
-local function setFeature(ctrl, on, silent)
+local function setFeature(ctrl, on, silent, fromQuickBtn)
     ctrl.value = on
     applyToggleVisual(ctrl)
     if ctrl.type == "Toggle" then
@@ -955,11 +928,20 @@ local function setFeature(ctrl, on, silent)
                 if not getFuncIndex(ctrl.id) then addFuncItem(ctrl.id, ctrl.title) end
             end
         else
-            if quickButtons[ctrl.id] then removeQuickButton(ctrl) end
+            if quickButtons[ctrl.id] then
+                if fromQuickBtn then
+                    local q = quickButtons[ctrl.id]
+                    q.active = false
+                    applyQuickVisual(q, false)
+                    if getFuncIndex(ctrl.id) then removeFuncItem(ctrl.id) end
+                else
+                    removeQuickButton(ctrl)
+                end
+            end
         end
     end
     if ctrl.callback then ctrl.callback(on) end
-    if not silent then showToast(on and "已添加" or "已移除") end
+    if not silent then showToast(on and "已开启" or "已关闭") end
     if refreshSearchDots then refreshSearchDots() end
 end
 
@@ -1877,7 +1859,7 @@ local function persistCurrentScope()
 end
 
 local CFG_W = 170
-local CFG_OPEN_H = 288
+local CFG_OPEN_H = 260
 
 local CfgPanel = Instance.new("Frame")
 CfgPanel.Position = UDim2.fromOffset(12, 70)
@@ -2158,15 +2140,6 @@ makeCfgButton("删除配置", 232, function()
     persistCurrentScope()
     refreshConfigList()
     showToast("配置已删除")
-end)
-
-makeCfgButton("覆盖配置", 258, function()
-    local cfg = selectedCfg()
-    if not cfg then showToast("请先选中一个配置") return end
-    local list = getConfigList(currentScope)
-    list[selectedConfig] = takeSnapshot(cfg.name)
-    persistCurrentScope()
-    showToast("配置已覆盖")
 end)
 
 local cfgOpen = false
@@ -2504,10 +2477,6 @@ local Library = {}
 function Library:Window(opts)
     opts = opts or {}
     introTitle = opts.IntroText or ""
-    
-    -- 默认名称和图标
-    opts.Title = opts.Title or "DBUI"
-    if opts.Icon == nil then opts.Icon = DEFAULT_ICON end
 
     if opts.Icon or (opts.Title and opts.Title ~= "") then
         local header = Instance.new("Frame")
