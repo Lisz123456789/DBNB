@@ -534,9 +534,36 @@ MainContent.BackgroundTransparency = 1
 MainContent.BorderSizePixel = 0
 MainContent.Parent = Main
 
+local HeaderArea = Instance.new("Frame")
+HeaderArea.Position = UDim2.fromOffset(12, 8)
+HeaderArea.Size = UDim2.fromOffset(110, 40)
+HeaderArea.BackgroundTransparency = 1
+HeaderArea.BorderSizePixel = 0
+HeaderArea.Parent = MainContent
+
+local HeaderImage = Instance.new("ImageLabel")
+HeaderImage.Size = UDim2.fromOffset(28, 28)
+HeaderImage.Position = UDim2.fromOffset(0, 6)
+HeaderImage.BackgroundTransparency = 1
+HeaderImage.BorderSizePixel = 0
+HeaderImage.Parent = HeaderArea
+
+local HeaderText = Instance.new("TextLabel")
+HeaderText.Position = UDim2.fromOffset(34, 0)
+HeaderText.Size = UDim2.new(1, -34, 1, 0)
+HeaderText.BackgroundTransparency = 1
+HeaderText.BorderSizePixel = 0
+HeaderText.Text = ""
+HeaderText.TextColor3 = C.text
+HeaderText.TextSize = 13
+HeaderText.Font = UI_FONT
+HeaderText.TextXAlignment = Enum.TextXAlignment.Left
+HeaderText.TextYAlignment = Enum.TextYAlignment.Center
+HeaderText.Parent = HeaderArea
+
 local Sidebar = Instance.new("ScrollingFrame")
-Sidebar.Position = UDim2.fromOffset(12, 12)
-Sidebar.Size = UDim2.new(0, 110, 1, -80)
+Sidebar.Position = UDim2.fromOffset(12, 56)
+Sidebar.Size = UDim2.new(0, 110, 1, -124)
 Sidebar.BackgroundTransparency = 1
 Sidebar.BorderSizePixel = 0
 Sidebar.ScrollBarThickness = 2
@@ -748,17 +775,14 @@ local activeQuickDrag = nil
 
 local function makeQuickButton(ctrl)
     if quickButtons[ctrl.id] then return end
-    local iconAsset = ctrl.icon and GetIconAsset(ctrl.icon)
-    local bounds = TextService:GetTextSize(ctrl.title, 13, UI_FONT, Vector2.new(1000, 100))
-    local btnWidth = math.max(60, bounds.X + (iconAsset and 44 or 24))
     local btn = Instance.new("TextButton")
     btn.AnchorPoint = Vector2.new(0.5, 0.5)
     btn.Position = UDim2.fromScale(0.25 + math.random() * 0.5, 0.30 + math.random() * 0.40)
-    btn.Size = UDim2.fromOffset(btnWidth, 30)
+    btn.Size = UDim2.fromOffset(120, 30)
     btn.BackgroundColor3 = C.panel
     btn.BackgroundTransparency = 0.55
     btn.BorderSizePixel = 0
-    btn.Text = iconAsset and "" or ctrl.title
+    btn.Text = ctrl.title
     btn.TextColor3 = C.text
     btn.TextSize = 13
     btn.Font = UI_FONT
@@ -767,63 +791,13 @@ local function makeQuickButton(ctrl)
     btn.Parent = Root
     addCorner(btn, 15)
 
-    local iconLbl, textLbl
-    if iconAsset then
-        iconLbl = Instance.new("ImageLabel")
-        iconLbl.Size = UDim2.fromOffset(14, 14)
-        iconLbl.Position = UDim2.new(0, 8, 0.5, -7)
-        iconLbl.BackgroundTransparency = 1
-        iconLbl.ImageColor3 = C.text
-        iconLbl.ZIndex = 251
-        if ApplyIconTo(iconLbl, iconAsset) then
-            iconLbl.Parent = btn
-            textLbl = Instance.new("TextLabel")
-            textLbl.Position = UDim2.fromOffset(26, 0)
-            textLbl.Size = UDim2.new(1, -30, 1, 0)
-            textLbl.BackgroundTransparency = 1
-            textLbl.Text = ctrl.title
-            textLbl.TextColor3 = C.text
-            textLbl.TextSize = 13
-            textLbl.Font = UI_FONT
-            textLbl.TextXAlignment = Enum.TextXAlignment.Left
-            textLbl.ZIndex = 251
-            textLbl.Parent = btn
-        else
-            iconLbl:Destroy()
-            iconLbl = nil
-            btn.Text = ctrl.title
-        end
-    end
-
-    local border = Instance.new("Frame")
-    border.Size = UDim2.fromScale(1, 1)
-    border.BackgroundTransparency = 1
-    border.BorderSizePixel = 0
-    border.Parent = btn
-    addCorner(border, 15)
-
-    local staticStroke = Instance.new("UIStroke")
-    staticStroke.Thickness = 1.5
-    staticStroke.Color = C.text
-    staticStroke.Transparency = 0.85
-    staticStroke.Parent = border
-
     local animStroke = makeAnimatedStroke(btn, 1.5)
     animStroke.Transparency = 1
 
-    local isActive = ctrl.value == true
     quickButtons[ctrl.id] = {
-        btn = btn, ctrl = ctrl, active = isActive,
-        staticStroke = staticStroke, animStroke = animStroke,
-        iconLbl = iconLbl, textLbl = textLbl,
+        btn = btn, ctrl = ctrl, active = false,
+        animStroke = animStroke,
     }
-
-    if isActive then
-        animStroke.Transparency = 0
-        staticStroke.Transparency = 1
-        btn.BackgroundTransparency = 0.45
-        addFuncItem(ctrl.id, ctrl.title)
-    end
 
     local dragging, dragInput, dragStart, startPos, moved, lastDragTime = false, nil, nil, nil, false, 0
 
@@ -874,15 +848,36 @@ local function makeQuickButton(ctrl)
         if os.clock() - lastDragTime < 0.25 then return end
         local q = quickButtons[ctrl.id]
         if not q then return end
-        local newState = not q.active
-        playQuickSound(newState)
-        setFeature(ctrl, newState, false)
+        q.active = not q.active
+        ctrl.active = q.active
+        playQuickSound(q.active)
+        if q.active then
+            q.animStroke.Transparency = 0
+            q.btn.BackgroundTransparency = 0.45
+            addFuncItem(ctrl.id, ctrl.title)
+        else
+            q.animStroke.Transparency = 1
+            q.btn.BackgroundTransparency = 0.55
+            removeFuncItem(ctrl.id)
+        end
+        if ctrl.callback then ctrl.callback(q.active) end
     end)
+end
+
+local function resetQuickButton(ctrl)
+    local q = quickButtons[ctrl.id]
+    if not q then return end
+    q.active = false
+    ctrl.active = false
+    q.animStroke.Transparency = 1
+    q.btn.BackgroundTransparency = 0.55
+    removeFuncItem(ctrl.id)
 end
 
 local function removeQuickButton(ctrl)
     local q = quickButtons[ctrl.id]
     if not q then return end
+    ctrl.active = false
     quickButtons[ctrl.id] = nil
     removeFuncItem(ctrl.id)
     local tInfo = TweenInfo.new(0.25, Enum.EasingStyle.Quint, Enum.EasingDirection.In)
@@ -908,29 +903,24 @@ local function applyToggleVisual(ctrl)
 end
 
 setFeature = function(ctrl, on, silent)
-    ctrl.value = on
-    applyToggleVisual(ctrl)
     if ctrl.type == "Toggle" then
+        ctrl.value = on
+        applyToggleVisual(ctrl)
         if on then
             if not quickButtons[ctrl.id] then
                 makeQuickButton(ctrl)
             else
-                local q = quickButtons[ctrl.id]
-                if not q.active then
-                    q.active = true
-                    TweenService:Create(q.animStroke, TweenInfo.new(0.3), {Transparency = 0}):Play()
-                    TweenService:Create(q.staticStroke, TweenInfo.new(0.3), {Transparency = 1}):Play()
-                    TweenService:Create(q.btn, TweenInfo.new(0.3), {BackgroundTransparency = 0.45}):Play()
-                    addFuncItem(ctrl.id, ctrl.title)
-                end
+                resetQuickButton(ctrl)
             end
         else
             if quickButtons[ctrl.id] then
                 removeQuickButton(ctrl)
             end
         end
+    else
+        ctrl.value = on
+        if ctrl.callback then ctrl.callback(on) end
     end
-    if ctrl.callback then ctrl.callback(on) end
     if not silent then showToast(on and "已添加" or "已移除") end
     if refreshSearchDots then refreshSearchDots() end
 end
@@ -2380,26 +2370,23 @@ function Library:Window(opts)
         end)
     end
 
-    if opts.Title and opts.Title ~= "" then
-        local titleLabel = Instance.new("TextLabel")
-        titleLabel.Position = UDim2.fromOffset(12, 8)
-        titleLabel.Size = UDim2.fromOffset(104, 18)
-        titleLabel.BackgroundTransparency = 1
-        titleLabel.BorderSizePixel = 0
-        titleLabel.Text = opts.Title
-        titleLabel.TextColor3 = C.text
-        titleLabel.TextSize = 15
-        titleLabel.Font = NOTIFY_FONT
-        titleLabel.TextXAlignment = Enum.TextXAlignment.Left
-        titleLabel.Parent = MainContent
-    end
-
-    Island.Visible = true
-    if opts.AutoOpen ~= false then
+    if opts.AutoOpen == true then
         task.delay(0.5, function() if not expanded then openMain() end end)
     end
 
     local win = {}
+
+    if opts.HeaderImage then
+        HeaderImage.Image = opts.HeaderImage
+    end
+    if opts.HeaderText then
+        HeaderText.Text = opts.HeaderText
+    end
+
+    function win:SetHeader(image, text)
+        if image then HeaderImage.Image = image end
+        if text then HeaderText.Text = text end
+    end
 
     function win:Category(catOpts)
         catOpts = catOpts or {}
