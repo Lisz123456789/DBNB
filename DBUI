@@ -742,7 +742,6 @@ end
 
 local quickButtons = {}
 local toggleRefs = {}
-local activeQuickDrag = nil
 
 local function applyQuickVisual(q, active)
     if active then
@@ -874,17 +873,13 @@ local function makeQuickButton(ctrl)
         end
     end)
 
-    -- 使用原生点击事件，彻底规避拖拽冲突，只要发生点击（且不是拖拽），必定触发
-    btn.MouseButton1Click:Connect(function()
-        if moved then return end
-        local q = quickButtons[ctrl.id]
-        if q then
-            setFeature(ctrl, not ctrl.value, true, true)
+    -- 将切换开关的逻辑直接绑定在 Activated 上（必定触发）
+    btn.Activated:Connect(function()
+        -- 如果移动过，判定为拖拽，不触发点击
+        if moved then
+            moved = false
+            return
         end
-    end)
-
-    btn.TouchTap:Connect(function()
-        if moved then return end
         local q = quickButtons[ctrl.id]
         if q then
             setFeature(ctrl, not ctrl.value, true, true)
