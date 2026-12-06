@@ -551,8 +551,8 @@ SidebarLayout.Padding = UDim.new(0, 4)
 SidebarLayout.Parent = Sidebar
 
 local Content = Instance.new("Frame")
-Content.Position = UDim2.fromOffset(130, 36)
-Content.Size = UDim2.new(1, -142, 1, -44)
+Content.Position = UDim2.fromOffset(130, 8)
+Content.Size = UDim2.new(1, -142, 1, -16)
 Content.BackgroundTransparency = 1
 Content.BorderSizePixel = 0
 Content.Parent = MainContent
@@ -622,8 +622,6 @@ local ctrlCounter = 0
 
 local accentFills = {}
 local refreshSearchDots = nil
-local cfgRowRefs = {}
-local selectedConfig = nil
 
 local FUNC_ITEM_H = 40
 local FuncStack = Instance.new("Frame")
@@ -817,7 +815,7 @@ local function makeQuickButton(ctrl)
 
     local staticStroke = Instance.new("UIStroke")
     staticStroke.Thickness = 1.5
-    staticStroke.Color = C.text
+    staticStroke.Color = C.panel
     staticStroke.Transparency = 0.15
     staticStroke.Parent = border
 
@@ -1811,60 +1809,59 @@ end)
 
 ColorPanel.Parent = Root
 
-local CONFIG_FILE = "DB_UI_Configs.json"
-local savedConfigs = {}
-local refreshConfigList
+-- ==================== 配置系统（分游戏 / 通用） ====================
+local CONFIG_DIR = "DBUI/"
+local CONFIG_DIR_OK = false
+if type(isfolder) == "function" and type(makefolder) == "function" then
+    pcall(function()
+        if not isfolder(CONFIG_DIR) then makefolder(CONFIG_DIR) end
+        CONFIG_DIR_OK = isfolder(CONFIG_DIR)
+    end)
+end
+if not CONFIG_DIR_OK then CONFIG_DIR = "" end
 
-local function persistConfigs()
+local GLOBAL_FILE = CONFIG_DIR .. "global.json"
+local GAME_FILE = CONFIG_DIR .. "game_" .. tostring(game.PlaceId) .. ".json"
+
+local function loadConfigList(path)
+    if type(readfile) ~= "function" or type(isfile) ~= "function" then return {} end
+    local ok, data = pcall(function()
+        if not isfile(path) then return nil end
+        return HttpService:JSONDecode(readfile(path))
+    end)
+    if ok and type(data) == "table" and type(data.configs) == "table" then
+        return data.configs
+    end
+    return {}
+end
+
+local function saveConfigList(path, list)
     if type(writefile) ~= "function" then return end
     pcall(function()
-        writefile(CONFIG_FILE, HttpService:JSONEncode({configs = savedConfigs, color = accentHex}))
+        writefile(path, HttpService:JSONEncode({configs = list}))
     end)
 end
 
-local function takeSnapshot(name)
-    local snap = {name = name, controls = {}, color = accentHex}
-    for _, ctrl in ipairs(Controls) do snap.controls[ctrl.id] = ctrl.value end
-    return snap
+local gameConfigs = loadConfigList(GAME_FILE)
+local globalConfigs = loadConfigList(GLOBAL_FILE)
+
+local currentScope = "game"
+local selectedConfig = nil
+
+local function getConfigList(scope)
+    if scope == "global" then return globalConfigs else return gameConfigs end
 end
 
-local function applySnapshot(snap)
-    if not snap.controls then return end
-    for _, ctrl in ipairs(Controls) do
-        local v = snap.controls[ctrl.id]
-        if v ~= nil then
-            if ctrl.type == "Toggle" then
-                if ctrl.value ~= v then setFeature(ctrl, v, true) end
-            else
-                ctrl.value = v
-                if ctrl.callback then ctrl.callback(v) end
-            end
-        end
-    end
-    if snap.color then
-        local col = hexToColor(snap.color)
-        if col then applyAccent(col); syncColorUI() end
-    end
-    if CurrentCat then renderCategory(CurrentCat) end
+local function getConfigPath(scope)
+    if scope == "global" then return GLOBAL_FILE else return GAME_FILE end
 end
 
-if type(readfile) == "function" and type(isfile) == "function" then
-    pcall(function()
-        if isfile(CONFIG_FILE) then
-            local data = HttpService:JSONDecode(readfile(CONFIG_FILE))
-            if type(data) == "table" then
-                savedConfigs = type(data.configs) == "table" and data.configs or {}
-                if data.color then
-                    local col = hexToColor(data.color)
-                    if col then applyAccent(col); syncColorUI() end
-                end
-            end
-        end
-    end)
+local function persistCurrentScope()
+    saveConfigList(getConfigPath(currentScope), getConfigList(currentScope))
 end
 
 local CFG_W = 170
-local CFG_OPEN_H = 260
+local CFG_OPEN_H = 288
 
 local CfgPanel = Instance.new("Frame")
 CfgPanel.Position = UDim2.fromOffset(12, 70)
@@ -1913,8 +1910,46 @@ CfgToggle.Font = Enum.Font.GothamBold
 CfgToggle.ZIndex = 343
 CfgToggle.Parent = CfgHeader
 
+local ScopeBar = Instance.new("Frame")
+ScopeBar.Position = UDim2.fromOffset(6, 28)
+ScopeBar.Size = UDim2.new(1, -12, 0, 20)
+ScopeBar.BackgroundTransparency = 1
+ScopeBar.BorderSizePixel = 0
+ScopeBar.ZIndex = 342
+ScopeBar.Parent = CfgPanel
+
+local gameScopeBtn = Instance.new("TextButton")
+gameScopeBtn.Size = UDim2.new(0.5, -2, 1, 0)
+gameScopeBtn.Position = UDim2.fromOffset(0, 0)
+gameScopeBtn.BackgroundColor3 = C.btn
+gameScopeBtn.BackgroundTransparency = 0.5
+gameScopeBtn.BorderSizePixel = 0
+gameScopeBtn.Text = "当前游戏"
+gameScopeBtn.TextColor3 = C.text
+gameScopeBtn.TextSize = 11
+gameScopeBtn.Font = UI_FONT
+gameScopeBtn.AutoButtonColor = false
+gameScopeBtn.ZIndex = 343
+gameScopeBtn.Parent = ScopeBar
+addCorner(gameScopeBtn, 6)
+
+local globalScopeBtn = Instance.new("TextButton")
+globalScopeBtn.Size = UDim2.new(0.5, -2, 1, 0)
+globalScopeBtn.Position = UDim2.new(0.5, 2, 0, 0)
+globalScopeBtn.BackgroundColor3 = C.btn
+globalScopeBtn.BackgroundTransparency = 0.7
+globalScopeBtn.BorderSizePixel = 0
+globalScopeBtn.Text = "通用"
+globalScopeBtn.TextColor3 = C.dim
+globalScopeBtn.TextSize = 11
+globalScopeBtn.Font = UI_FONT
+globalScopeBtn.AutoButtonColor = false
+globalScopeBtn.ZIndex = 343
+globalScopeBtn.Parent = ScopeBar
+addCorner(globalScopeBtn, 6)
+
 local CfgList = Instance.new("ScrollingFrame")
-CfgList.Position = UDim2.fromOffset(6, 28)
+CfgList.Position = UDim2.fromOffset(6, 52)
 CfgList.Size = UDim2.new(1, -12, 0, 96)
 CfgList.BackgroundColor3 = C.btn
 CfgList.BackgroundTransparency = 0.65
@@ -1933,7 +1968,7 @@ CfgListLayout.Padding = UDim.new(0, 2)
 CfgListLayout.Parent = CfgList
 
 local CfgNameBox = Instance.new("TextBox")
-CfgNameBox.Position = UDim2.fromOffset(6, 130)
+CfgNameBox.Position = UDim2.fromOffset(6, 154)
 CfgNameBox.Size = UDim2.new(1, -12, 0, 22)
 CfgNameBox.BackgroundColor3 = C.btn
 CfgNameBox.BackgroundTransparency = 0.5
@@ -1973,12 +2008,44 @@ local function makeCfgButton(text, y, fn)
     return b
 end
 
+local cfgRowRefs = {}
+local refreshConfigList
+
+local function updateScopeButtons()
+    if currentScope == "game" then
+        gameScopeBtn.BackgroundTransparency = 0.5
+        gameScopeBtn.TextColor3 = C.text
+        globalScopeBtn.BackgroundTransparency = 0.7
+        globalScopeBtn.TextColor3 = C.dim
+    else
+        gameScopeBtn.BackgroundTransparency = 0.7
+        gameScopeBtn.TextColor3 = C.dim
+        globalScopeBtn.BackgroundTransparency = 0.5
+        globalScopeBtn.TextColor3 = C.text
+    end
+end
+
+gameScopeBtn.Activated:Connect(function()
+    currentScope = "game"
+    selectedConfig = nil
+    updateScopeButtons()
+    refreshConfigList()
+end)
+
+globalScopeBtn.Activated:Connect(function()
+    currentScope = "global"
+    selectedConfig = nil
+    updateScopeButtons()
+    refreshConfigList()
+end)
+
 refreshConfigList = function()
     for _, child in ipairs(CfgList:GetChildren()) do
         if child:IsA("Frame") then child:Destroy() end
     end
     cfgRowRefs = {}
-    for i, cfg in ipairs(savedConfigs) do
+    local list = getConfigList(currentScope)
+    for i, cfg in ipairs(list) do
         local row = Instance.new("Frame")
         row.Size = UDim2.new(1, 0, 0, 22)
         row.BackgroundColor3 = (selectedConfig == i) and accent or C.btn
@@ -2017,40 +2084,72 @@ refreshConfigList = function()
 end
 
 local function selectedCfg()
-    if selectedConfig and savedConfigs[selectedConfig] then return savedConfigs[selectedConfig] end
+    local list = getConfigList(currentScope)
+    if selectedConfig and list[selectedConfig] then return list[selectedConfig] end
     return nil
 end
 
-makeCfgButton("保存配置", 156, function()
+local function takeSnapshot(name)
+    local snap = {name = name, controls = {}, color = accentHex}
+    for _, ctrl in ipairs(Controls) do snap.controls[ctrl.id] = ctrl.value end
+    return snap
+end
+
+local function applySnapshot(snap)
+    if not snap.controls then return end
+    for _, ctrl in ipairs(Controls) do
+        local v = snap.controls[ctrl.id]
+        if v ~= nil then
+            if ctrl.type == "Toggle" then
+                if ctrl.value ~= v then setFeature(ctrl, v, true) end
+            else
+                ctrl.value = v
+                if ctrl.callback then ctrl.callback(v) end
+            end
+        end
+    end
+    if snap.color then
+        local col = hexToColor(snap.color)
+        if col then applyAccent(col); syncColorUI() end
+    end
+    if CurrentCat then renderCategory(CurrentCat) end
+end
+
+makeCfgButton("保存配置", 180, function()
     local name = CfgNameBox.Text:gsub("^%s+", ""):gsub("%s+$", "")
-    if name == "" then name = "配置" .. (#savedConfigs + 1) end
-    table.insert(savedConfigs, takeSnapshot(name))
-    selectedConfig = #savedConfigs
+    local list = getConfigList(currentScope)
+    if name == "" then name = "配置" .. (#list + 1) end
+    table.insert(list, takeSnapshot(name))
+    selectedConfig = #list
+    persistCurrentScope()
     CfgNameBox.Text = ""
-    persistConfigs()
     refreshConfigList()
-    showToast("配置已保存")
+    showToast(currentScope == "global" and "通用配置已保存" or "游戏配置已保存")
 end)
 
-makeCfgButton("加载配置", 182, function()
-    if not selectedCfg() then showToast("请先选中一个配置") return end
-    applySnapshot(selectedCfg())
+makeCfgButton("加载配置", 206, function()
+    local cfg = selectedCfg()
+    if not cfg then showToast("请先选中一个配置") return end
+    applySnapshot(cfg)
     showToast("配置已加载")
 end)
 
-makeCfgButton("删除配置", 208, function()
+makeCfgButton("删除配置", 232, function()
     if not selectedCfg() then showToast("请先选中一个配置") return end
-    table.remove(savedConfigs, selectedConfig)
+    local list = getConfigList(currentScope)
+    table.remove(list, selectedConfig)
     selectedConfig = nil
-    persistConfigs()
+    persistCurrentScope()
     refreshConfigList()
     showToast("配置已删除")
 end)
 
-makeCfgButton("覆盖配置", 234, function()
-    if not selectedCfg() then showToast("请先选中一个配置") return end
-    savedConfigs[selectedConfig] = takeSnapshot(selectedCfg().name)
-    persistConfigs()
+makeCfgButton("覆盖配置", 258, function()
+    local cfg = selectedCfg()
+    if not cfg then showToast("请先选中一个配置") return end
+    local list = getConfigList(currentScope)
+    list[selectedConfig] = takeSnapshot(cfg.name)
+    persistCurrentScope()
     showToast("配置已覆盖")
 end)
 
@@ -2088,6 +2187,7 @@ do
 end
 
 CfgPanel.Parent = Root
+updateScopeButtons()
 refreshConfigList()
 
 local introFinished = false
