@@ -786,6 +786,7 @@ local function makeQuickButton(ctrl)
         iconLbl.BorderSizePixel = 0
         iconLbl.ImageColor3 = C.text
         iconLbl.ZIndex = 251
+        iconLbl.Active = false
         if ApplyIconTo(iconLbl, iconAsset) then
             iconLbl.Parent = btn
             textLbl = Instance.new("TextLabel")
@@ -799,6 +800,7 @@ local function makeQuickButton(ctrl)
             textLbl.Font = UI_FONT
             textLbl.TextXAlignment = Enum.TextXAlignment.Left
             textLbl.ZIndex = 251
+            textLbl.Active = false
             textLbl.Parent = btn
         else
             iconLbl:Destroy()
@@ -811,6 +813,7 @@ local function makeQuickButton(ctrl)
     border.Size = UDim2.fromScale(1, 1)
     border.BackgroundTransparency = 1
     border.BorderSizePixel = 0
+    border.Active = false
     border.Parent = btn
     addCorner(border, 15)
 
@@ -834,7 +837,7 @@ local function makeQuickButton(ctrl)
         addFuncItem(ctrl.id, ctrl.title)
     end
 
-    local dragging, dragInput, dragStart, startPos, moved, lastDragTime = false, nil, nil, nil, false, 0
+    local dragging, dragInput, dragStart, startPos, moved = false, nil, nil, nil, false
 
     btn.InputBegan:Connect(function(input)
         if input.UserInputType == Enum.UserInputType.Touch
@@ -859,8 +862,8 @@ local function makeQuickButton(ctrl)
         else
             return
         end
-        if delta.Magnitude > 8 then moved = true end
-        if moved then
+        if delta.Magnitude > 8 then
+            moved = true
             btn.Position = UDim2.new(
                 startPos.X.Scale, startPos.X.Offset + delta.X,
                 startPos.Y.Scale, startPos.Y.Offset + delta.Y)
@@ -874,17 +877,15 @@ local function makeQuickButton(ctrl)
             dragging = false
             dragInput = nil
             if activeQuickDrag == ctrl.id then activeQuickDrag = nil end
-            if moved then lastDragTime = os.clock() end
+            
+            if not moved then
+                local q = quickButtons[ctrl.id]
+                if q then
+                    setFeature(ctrl, not ctrl.value, true, true)
+                end
+            end
+            moved = false
         end
-    end)
-
-    btn.Activated:Connect(function()
-        if moved then return end
-        if os.clock() - lastDragTime < 0.25 then return end
-        local q = quickButtons[ctrl.id]
-        if not q then return end
-        
-        setFeature(ctrl, not ctrl.value, true, true)
     end)
 end
 
@@ -1037,6 +1038,7 @@ local function makeIcon(parent, iconName, color, px)
     icon.BackgroundTransparency = 1
     icon.BorderSizePixel = 0
     icon.ImageColor3 = color or C.text
+    icon.Active = false
     if ApplyIconTo(icon, asset) then
         icon.Parent = parent
         return (px or 14) + 10
@@ -1067,6 +1069,7 @@ local function makeToggleRow(ctrl)
     label.TextSize = 12
     label.Font = UI_FONT
     label.TextXAlignment = Enum.TextXAlignment.Left
+    label.Active = false
     label.Parent = row
 
     local track = Instance.new("Frame")
@@ -1125,6 +1128,7 @@ local function makeInputRow(ctrl)
     label.TextSize = 12
     label.Font = UI_FONT
     label.TextXAlignment = Enum.TextXAlignment.Left
+    label.Active = false
     label.Parent = row
 
     local box = Instance.new("TextBox")
@@ -1181,6 +1185,7 @@ local function makeSliderRow(ctrl)
     label.TextSize = 12
     label.Font = UI_FONT
     label.TextXAlignment = Enum.TextXAlignment.Left
+    label.Active = false
     label.Parent = row
 
     local numBtn = Instance.new("TextButton")
@@ -1313,6 +1318,7 @@ local function makeDropdownRow(ctrl)
     label.TextSize = 12
     label.Font = UI_FONT
     label.TextXAlignment = Enum.TextXAlignment.Left
+    label.Active = false
     label.Parent = row
 
     local btn = Instance.new("TextButton")
@@ -1374,6 +1380,7 @@ local function makeDropdownRow(ctrl)
             optLabel.TextSize = 12
             optLabel.Font = UI_FONT
             optLabel.TextXAlignment = Enum.TextXAlignment.Left
+            optLabel.Active = false
             optLabel.Parent = optRow
 
             local hit = Instance.new("TextButton")
@@ -2496,6 +2503,7 @@ function Library:Window(opts)
                 iconLbl.BackgroundTransparency = 1
                 iconLbl.BorderSizePixel = 0
                 iconLbl.ImageColor3 = C.text
+                iconLbl.Active = false
                 if ApplyIconTo(iconLbl, iconAsset) then
                     iconLbl.Parent = header
                     textX = 26
@@ -2516,6 +2524,7 @@ function Library:Window(opts)
             titleLabel.TextSize = 15
             titleLabel.Font = NOTIFY_FONT
             titleLabel.TextXAlignment = Enum.TextXAlignment.Left
+            titleLabel.Active = false
             titleLabel.Parent = header
         end
     end
@@ -2565,6 +2574,7 @@ function Library:Window(opts)
             iconLbl.BackgroundTransparency = 1
             iconLbl.BorderSizePixel = 0
             iconLbl.ImageColor3 = C.dim
+            iconLbl.Active = false
             if ApplyIconTo(iconLbl, iconAsset) then
                 iconLbl.Parent = btn
                 textX = 24
@@ -2584,6 +2594,7 @@ function Library:Window(opts)
         textLbl.TextSize = 12
         textLbl.Font = UI_FONT
         textLbl.TextXAlignment = Enum.TextXAlignment.Left
+        textLbl.Active = false
         textLbl.Parent = btn
 
         catButtons[idx] = {btn = btn, textLbl = textLbl, iconLbl = iconLbl}
