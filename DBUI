@@ -755,6 +755,17 @@ local function applyQuickVisual(q, active)
     end
 end
 
+local function applyToggleVisual(ctrl)
+    local ref = toggleRefs[ctrl.id]
+    if not ref or not ref.track.Parent then return end
+    TweenService:Create(ref.track, TweenInfo.new(0.2), {
+        BackgroundColor3 = ctrl.value and accent or C.btn,
+        BackgroundTransparency = ctrl.value and 0.15 or 0.6,
+    }):Play()
+    TweenService:Create(ref.knob, TweenInfo.new(0.2, Enum.EasingStyle.Quint, Enum.EasingDirection.Out),
+        {Position = UDim2.fromOffset(ctrl.value and 17 or 3, 3)}):Play()
+end
+
 local function makeQuickButton(ctrl)
     if quickButtons[ctrl.id] then return end
     local iconAsset = ctrl.icon and GetIconAsset(ctrl.icon)
@@ -825,40 +836,34 @@ local function makeQuickButton(ctrl)
     local animStroke = makeAnimatedStroke(btn, 1.5)
     animStroke.Transparency = 1
 
-    local isActive = ctrl.value == true
+    -- 默认是关闭状态
+    local isActive = false
     quickButtons[ctrl.id] = {
         btn = btn, ctrl = ctrl, active = isActive,
         staticStroke = staticStroke, animStroke = animStroke,
         iconLbl = iconLbl, textLbl = textLbl,
     }
-    applyQuickVisual(quickButtons[ctrl.id], isActive)
-    if isActive and not getFuncIndex(ctrl.id) then
-        addFuncItem(ctrl.id, ctrl.title)
-    end
+    applyQuickVisual(quickButtons[ctrl.id], false)
 
-    local dragging, dragStart, startPos, moved = false, nil, nil, false
+    local dragging, dragInput, dragStart, startPos, moved = false, nil, nil, nil, false
 
+    -- 多指防冲突：只记录当前按下的 input
     btn.InputBegan:Connect(function(input)
         if input.UserInputType == Enum.UserInputType.Touch
             or input.UserInputType == Enum.UserInputType.MouseButton1 then
-            dragging = true
+            if dragInput then return end
+            dragInput = input
             dragStart = input.Position
             startPos = btn.Position
             moved = false
         end
     end)
 
-    connect(UIS.InputChanged, function(input)
-        if not dragging then return end
-        local delta
-        if input.UserInputType == Enum.UserInputType.Touch then
-            delta = input.Position - dragStart
-        elseif input.UserInputType == Enum.UserInputType.MouseMovement then
-            delta = UIS:GetMouseLocation() - dragStart
-        else
-            return
-        end
-        if delta.Magnitude > 15 then
+    -- 独立监听拖拽
+    btn.InputChanged:Connect(function(input)
+        if input ~= dragInput then return end
+        local delta = input.Position - dragStart
+        if delta.Magnitude > 10 then
             moved = true
             btn.Position = UDim2.new(
                 startPos.X.Scale, startPos.X.Offset + delta.X,
@@ -866,23 +871,37 @@ local function makeQuickButton(ctrl)
         end
     end)
 
-    connect(UIS.InputEnded, function(input)
-        if input.UserInputType == Enum.UserInputType.Touch
-            or input.UserInputType == Enum.UserInputType.MouseButton1 then
-            dragging = false
+    btn.InputEnded:Connect(function(input)
+        if input == dragInput then
+            dragInput = nil
         end
     end)
 
-    -- 将切换开关的逻辑直接绑定在 Activated 上（必定触发）
+    -- 点击逻辑：切换快捷按钮的开关状态，并触发真正的功能
     btn.Activated:Connect(function()
-        -- 如果移动过，判定为拖拽，不触发点击
         if moved then
             moved = false
             return
         end
         local q = quickButtons[ctrl.id]
-        if q then
-            setFeature(ctrl, not ctrl.value, true, true)
+        if not q then return end
+        
+        -- 切换开关
+        q.active = not q.active
+        applyQuickVisual(q, q.active)
+        
+        -- 触发功能回调
+        if ctrl.callback then ctrl.callback(q.active) end
+        
+        -- 同步面板 Toggle 的视觉
+        ctrl.value = q.active
+        applyToggleVisual(ctrl)
+        
+        -- 右上角功能展示
+        if q.active then
+            if not getFuncIndex(ctrl.id) then addFuncItem(ctrl.id, ctrl.title) end
+        else
+            if getFuncIndex(ctrl.id) then removeFuncItem(ctrl.id) end
         end
     end)
 end
@@ -901,47 +920,6 @@ local function removeQuickButton(ctrl)
         TweenService:Create(q.textLbl, tInfo, {TextTransparency = 1}):Play()
     end
     task.delay(0.25, function() if q.btn then q.btn:Destroy() end end)
-end
-
-local function applyToggleVisual(ctrl)
-    local ref = toggleRefs[ctrl.id]
-    if not ref or not ref.track.Parent then return end
-    TweenService:Create(ref.track, TweenInfo.new(0.2), {
-        BackgroundColor3 = ctrl.value and accent or C.btn,
-        BackgroundTransparency = ctrl.value and 0.15 or 0.6,
-    }):Play()
-    TweenService:Create(ref.knob, TweenInfo.new(0.2, Enum.EasingStyle.Quint, Enum.EasingDirection.Out),
-        {Position = UDim2.fromOffset(ctrl.value and 17 or 3, 3)}):Play()
-end
-
-local function setFeature(ctrl, on, silent, fromQuickBtn)
-    ctrl.value = on
-    applyToggleVisual(ctrl)
-    if ctrl.type == "Toggle" then
-        if on then
-            if not quickButtons[ctrl.id] then makeQuickButton(ctrl) end
-            local q = quickButtons[ctrl.id]
-            if q and not q.active then
-                q.active = true
-                applyQuickVisual(q, true)
-                if not getFuncIndex(ctrl.id) then addFuncItem(ctrl.id, ctrl.title) end
-            end
-        else
-            if quickButtons[ctrl.id] then
-                if fromQuickBtn then
-                    local q = quickButtons[ctrl.id]
-                    q.active = false
-                    applyQuickVisual(q, false)
-                    if getFuncIndex(ctrl.id) then removeFuncItem(ctrl.id) end
-                else
-                    removeQuickButton(ctrl)
-                end
-            end
-        end
-    end
-    if ctrl.callback then ctrl.callback(on) end
-    if not silent then showToast(on and "已开启" or "已关闭") end
-    if refreshSearchDots then refreshSearchDots() end
 end
 
 local TopInfoLayer = Instance.new("Frame")
@@ -996,8 +974,12 @@ end)
 
 ClearBtn.Activated:Connect(function()
     for _, ctrl in ipairs(Controls) do
-        if ctrl.type == "Toggle" and (ctrl.value or quickButtons[ctrl.id]) then
-            setFeature(ctrl, false, true)
+        if ctrl.type == "Toggle" and quickButtons[ctrl.id] then
+            local q = quickButtons[ctrl.id]
+            ctrl.value = false
+            applyToggleVisual(ctrl)
+            removeQuickButton(ctrl)
+            if ctrl.callback then ctrl.callback(false) end
         end
     end
     showToast("已清理快捷按钮")
@@ -1097,7 +1079,22 @@ local function makeToggleRow(ctrl)
     hit.BorderSizePixel = 0
     hit.Parent = track
 
-    hit.Activated:Connect(function() setFeature(ctrl, not ctrl.value, false) end)
+    -- 主面板开关：只负责生成/移除快捷按钮，不触发功能
+    hit.Activated:Connect(function()
+        if quickButtons[ctrl.id] then
+            -- 如果有快捷按钮，说明是关闭它
+            ctrl.value = false
+            applyToggleVisual(ctrl)
+            removeQuickButton(ctrl)
+            if ctrl.callback then ctrl.callback(false) end -- 强制关闭功能
+        else
+            -- 如果没有快捷按钮，说明是生成它（默认关闭状态）
+            ctrl.value = true
+            applyToggleVisual(ctrl)
+            makeQuickButton(ctrl)
+        end
+        if refreshSearchDots then refreshSearchDots() end
+    end)
 
     task.delay(0.1, function()
         if row.Parent then TweenService:Create(row, TweenInfo.new(0.4), {GroupTransparency = 0}):Play() end
@@ -1512,7 +1509,8 @@ local searchRows = {}
 refreshSearchDots = function()
     for _, r in ipairs(searchRows) do
         if r.dot and r.dot.Parent then
-            r.dot.BackgroundColor3 = r.ctrl.value and accent or Color3.fromRGB(120, 120, 120)
+            local isQuick = quickButtons[r.ctrl.id]
+            r.dot.BackgroundColor3 = isQuick and accent or Color3.fromRGB(120, 120, 120)
         end
     end
 end
@@ -1565,13 +1563,25 @@ local function updateSearch()
             dot.AnchorPoint = Vector2.new(0.5, 0.5)
             dot.Position = UDim2.fromScale(0.5, 0.5)
             dot.Size = UDim2.fromOffset(14, 14)
-            dot.BackgroundColor3 = ctrl.value and accent or Color3.fromRGB(120, 120, 120)
+            dot.BackgroundColor3 = quickButtons[ctrl.id] and accent or Color3.fromRGB(120, 120, 120)
             dot.BorderSizePixel = 0
             dot.ZIndex = 406
             dot.Parent = hit
             addCorner(dot, 999)
 
-            hit.Activated:Connect(function() setFeature(ctrl, not ctrl.value, false) end)
+            hit.Activated:Connect(function()
+                if quickButtons[ctrl.id] then
+                    ctrl.value = false
+                    applyToggleVisual(ctrl)
+                    removeQuickButton(ctrl)
+                    if ctrl.callback then ctrl.callback(false) end
+                else
+                    ctrl.value = true
+                    applyToggleVisual(ctrl)
+                    makeQuickButton(ctrl)
+                end
+                refreshSearchDots()
+            end)
             item.Parent = SearchResults
             table.insert(searchRows, {dot = dot, ctrl = ctrl})
         end
@@ -2104,7 +2114,22 @@ local function applySnapshot(snap)
         local v = snap.controls[ctrl.id]
         if v ~= nil then
             if ctrl.type == "Toggle" then
-                if ctrl.value ~= v then setFeature(ctrl, v, true) end
+                if ctrl.value ~= v then
+                    if v then
+                        if not quickButtons[ctrl.id] then
+                            ctrl.value = true
+                            applyToggleVisual(ctrl)
+                            makeQuickButton(ctrl)
+                        end
+                    else
+                        if quickButtons[ctrl.id] then
+                            ctrl.value = false
+                            applyToggleVisual(ctrl)
+                            removeQuickButton(ctrl)
+                            if ctrl.callback then ctrl.callback(false) end
+                        end
+                    end
+                end
             else
                 ctrl.value = v
                 if ctrl.callback then ctrl.callback(v) end
