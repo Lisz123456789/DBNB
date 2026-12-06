@@ -30,25 +30,24 @@ local function GetIconAsset(name)
     if iconCache[clean] ~= nil then return iconCache[clean] or nil end
     if not IconsV2 then iconCache[clean] = false; return nil end
     local ok, asset = pcall(function() return IconsV2.GetIcon(clean) end)
-    if not ok or type(asset) ~= "table" then iconCache[clean] = false; return nil end
+    if not ok or not asset then iconCache[clean] = false; return nil end
     iconCache[clean] = asset
     return asset
 end
 
 local function ApplyIconTo(imageLabel, asset)
-    if type(asset) ~= "table" then return false end
-    local image = asset[1]
-    local info = asset[2]
-    if type(image) == "number" then
-        image = "rbxassetid://" .. tostring(image)
+    if type(asset) == "string" then
+        imageLabel.Image = asset
+        return true
+    elseif type(asset) == "table" then
+        local url = asset.Url or (asset.Id and ("rbxassetid://" .. asset.Id))
+        if not url or url == "" then return false end
+        imageLabel.Image = url
+        if asset.ImageRectOffset then imageLabel.ImageRectOffset = asset.ImageRectOffset end
+        if asset.ImageRectSize then imageLabel.ImageRectSize = asset.ImageRectSize end
+        return true
     end
-    if type(image) ~= "string" then return false end
-    imageLabel.Image = image
-    if info then
-        if info.ImageRectSize then imageLabel.ImageRectSize = info.ImageRectSize end
-        if info.ImageRectPosition then imageLabel.ImageRectOffset = info.ImageRectPosition end
-    end
-    return true
+    return false
 end
 
 local function connect(sig, fn) return sig:Connect(fn) end
@@ -220,6 +219,7 @@ local function showToast(text)
     label.Size = UDim2.new(1, -16, 1, 0)
     label.Position = UDim2.fromOffset(8, 0)
     label.BackgroundTransparency = 1
+    label.BorderSizePixel = 0
     label.Text = text
     label.TextColor3 = C.text
     label.TextTransparency = 1
@@ -339,7 +339,7 @@ TimeLabel.Parent = IslandInner
 
 task.spawn(function()
     while task.wait(1) do
-        TimeLabel.Text = os.date("!%H:%M", os.time() + 9 * 3600)
+        TimeLabel.Text = os.date("!%H:%M", os.time() + 8 * 3600)
     end
 end)
 
@@ -534,36 +534,9 @@ MainContent.BackgroundTransparency = 1
 MainContent.BorderSizePixel = 0
 MainContent.Parent = Main
 
-local HeaderArea = Instance.new("Frame")
-HeaderArea.Position = UDim2.fromOffset(12, 8)
-HeaderArea.Size = UDim2.fromOffset(110, 40)
-HeaderArea.BackgroundTransparency = 1
-HeaderArea.BorderSizePixel = 0
-HeaderArea.Parent = MainContent
-
-local HeaderImage = Instance.new("ImageLabel")
-HeaderImage.Size = UDim2.fromOffset(28, 28)
-HeaderImage.Position = UDim2.fromOffset(0, 6)
-HeaderImage.BackgroundTransparency = 1
-HeaderImage.BorderSizePixel = 0
-HeaderImage.Parent = HeaderArea
-
-local HeaderText = Instance.new("TextLabel")
-HeaderText.Position = UDim2.fromOffset(34, 0)
-HeaderText.Size = UDim2.new(1, -34, 1, 0)
-HeaderText.BackgroundTransparency = 1
-HeaderText.BorderSizePixel = 0
-HeaderText.Text = ""
-HeaderText.TextColor3 = C.text
-HeaderText.TextSize = 13
-HeaderText.Font = UI_FONT
-HeaderText.TextXAlignment = Enum.TextXAlignment.Left
-HeaderText.TextYAlignment = Enum.TextYAlignment.Center
-HeaderText.Parent = HeaderArea
-
 local Sidebar = Instance.new("ScrollingFrame")
-Sidebar.Position = UDim2.fromOffset(12, 56)
-Sidebar.Size = UDim2.new(0, 110, 1, -124)
+Sidebar.Position = UDim2.fromOffset(12, 36)
+Sidebar.Size = UDim2.new(0, 110, 1, -80)
 Sidebar.BackgroundTransparency = 1
 Sidebar.BorderSizePixel = 0
 Sidebar.ScrollBarThickness = 2
@@ -578,8 +551,8 @@ SidebarLayout.Padding = UDim.new(0, 4)
 SidebarLayout.Parent = Sidebar
 
 local Content = Instance.new("Frame")
-Content.Position = UDim2.fromOffset(130, 8)
-Content.Size = UDim2.new(1, -142, 1, -16)
+Content.Position = UDim2.fromOffset(130, 36)
+Content.Size = UDim2.new(1, -142, 1, -44)
 Content.BackgroundTransparency = 1
 Content.BorderSizePixel = 0
 Content.Parent = MainContent
@@ -768,21 +741,35 @@ local function removeFuncItem(key)
     task.delay(0.2, function() relayoutFuncItems() end)
 end
 
-local setFeature
 local quickButtons = {}
 local toggleRefs = {}
 local activeQuickDrag = nil
 
+local function applyQuickVisual(q, active)
+    if active then
+        TweenService:Create(q.animStroke, TweenInfo.new(0.3), {Transparency = 0}):Play()
+        TweenService:Create(q.staticStroke, TweenInfo.new(0.3), {Transparency = 1}):Play()
+        TweenService:Create(q.btn, TweenInfo.new(0.3), {BackgroundTransparency = 0.45}):Play()
+    else
+        TweenService:Create(q.animStroke, TweenInfo.new(0.3), {Transparency = 1}):Play()
+        TweenService:Create(q.staticStroke, TweenInfo.new(0.3), {Transparency = 0.15}):Play()
+        TweenService:Create(q.btn, TweenInfo.new(0.3), {BackgroundTransparency = 0.55}):Play()
+    end
+end
+
 local function makeQuickButton(ctrl)
     if quickButtons[ctrl.id] then return end
+    local iconAsset = ctrl.icon and GetIconAsset(ctrl.icon)
+    local bounds = TextService:GetTextSize(ctrl.title, 13, UI_FONT, Vector2.new(1000, 100))
+    local btnWidth = math.max(60, bounds.X + (iconAsset and 44 or 24))
     local btn = Instance.new("TextButton")
     btn.AnchorPoint = Vector2.new(0.5, 0.5)
     btn.Position = UDim2.fromScale(0.25 + math.random() * 0.5, 0.30 + math.random() * 0.40)
-    btn.Size = UDim2.fromOffset(120, 30)
+    btn.Size = UDim2.fromOffset(btnWidth, 30)
     btn.BackgroundColor3 = C.panel
     btn.BackgroundTransparency = 0.55
     btn.BorderSizePixel = 0
-    btn.Text = ctrl.title
+    btn.Text = iconAsset and "" or ctrl.title
     btn.TextColor3 = C.text
     btn.TextSize = 13
     btn.Font = UI_FONT
@@ -791,13 +778,62 @@ local function makeQuickButton(ctrl)
     btn.Parent = Root
     addCorner(btn, 15)
 
+    local iconLbl, textLbl
+    if iconAsset then
+        iconLbl = Instance.new("ImageLabel")
+        iconLbl.Size = UDim2.fromOffset(14, 14)
+        iconLbl.Position = UDim2.new(0, 8, 0.5, -7)
+        iconLbl.BackgroundTransparency = 1
+        iconLbl.BorderSizePixel = 0
+        iconLbl.ImageColor3 = C.text
+        iconLbl.ZIndex = 251
+        if ApplyIconTo(iconLbl, iconAsset) then
+            iconLbl.Parent = btn
+            textLbl = Instance.new("TextLabel")
+            textLbl.Position = UDim2.fromOffset(26, 0)
+            textLbl.Size = UDim2.new(1, -30, 1, 0)
+            textLbl.BackgroundTransparency = 1
+            textLbl.BorderSizePixel = 0
+            textLbl.Text = ctrl.title
+            textLbl.TextColor3 = C.text
+            textLbl.TextSize = 13
+            textLbl.Font = UI_FONT
+            textLbl.TextXAlignment = Enum.TextXAlignment.Left
+            textLbl.ZIndex = 251
+            textLbl.Parent = btn
+        else
+            iconLbl:Destroy()
+            iconLbl = nil
+            btn.Text = ctrl.title
+        end
+    end
+
+    local border = Instance.new("Frame")
+    border.Size = UDim2.fromScale(1, 1)
+    border.BackgroundTransparency = 1
+    border.BorderSizePixel = 0
+    border.Parent = btn
+    addCorner(border, 15)
+
+    local staticStroke = Instance.new("UIStroke")
+    staticStroke.Thickness = 1.5
+    staticStroke.Color = C.text
+    staticStroke.Transparency = 0.15
+    staticStroke.Parent = border
+
     local animStroke = makeAnimatedStroke(btn, 1.5)
     animStroke.Transparency = 1
 
+    local isActive = ctrl.value == true
     quickButtons[ctrl.id] = {
-        btn = btn, ctrl = ctrl, active = false,
-        animStroke = animStroke,
+        btn = btn, ctrl = ctrl, active = isActive,
+        staticStroke = staticStroke, animStroke = animStroke,
+        iconLbl = iconLbl, textLbl = textLbl,
     }
+    applyQuickVisual(quickButtons[ctrl.id], isActive)
+    if isActive and not getFuncIndex(ctrl.id) then
+        addFuncItem(ctrl.id, ctrl.title)
+    end
 
     local dragging, dragInput, dragStart, startPos, moved, lastDragTime = false, nil, nil, nil, false, 0
 
@@ -848,36 +884,25 @@ local function makeQuickButton(ctrl)
         if os.clock() - lastDragTime < 0.25 then return end
         local q = quickButtons[ctrl.id]
         if not q then return end
-        q.active = not q.active
-        ctrl.active = q.active
-        playQuickSound(q.active)
-        if q.active then
-            q.animStroke.Transparency = 0
-            q.btn.BackgroundTransparency = 0.45
-            addFuncItem(ctrl.id, ctrl.title)
+        local newState = not q.active
+        playQuickSound(newState)
+        q.active = newState
+        applyQuickVisual(q, newState)
+        if newState then
+            if not getFuncIndex(ctrl.id) then addFuncItem(ctrl.id, ctrl.title) end
         else
-            q.animStroke.Transparency = 1
-            q.btn.BackgroundTransparency = 0.55
-            removeFuncItem(ctrl.id)
+            if getFuncIndex(ctrl.id) then removeFuncItem(ctrl.id) end
         end
-        if ctrl.callback then ctrl.callback(q.active) end
+        ctrl.value = newState
+        applyToggleVisual(ctrl)
+        if ctrl.callback then ctrl.callback(newState) end
+        if refreshSearchDots then refreshSearchDots() end
     end)
-end
-
-local function resetQuickButton(ctrl)
-    local q = quickButtons[ctrl.id]
-    if not q then return end
-    q.active = false
-    ctrl.active = false
-    q.animStroke.Transparency = 1
-    q.btn.BackgroundTransparency = 0.55
-    removeFuncItem(ctrl.id)
 end
 
 local function removeQuickButton(ctrl)
     local q = quickButtons[ctrl.id]
     if not q then return end
-    ctrl.active = false
     quickButtons[ctrl.id] = nil
     removeFuncItem(ctrl.id)
     local tInfo = TweenInfo.new(0.25, Enum.EasingStyle.Quint, Enum.EasingDirection.In)
@@ -902,25 +927,23 @@ local function applyToggleVisual(ctrl)
         {Position = UDim2.fromOffset(ctrl.value and 17 or 3, 3)}):Play()
 end
 
-setFeature = function(ctrl, on, silent)
+local function setFeature(ctrl, on, silent)
+    ctrl.value = on
+    applyToggleVisual(ctrl)
     if ctrl.type == "Toggle" then
-        ctrl.value = on
-        applyToggleVisual(ctrl)
         if on then
-            if not quickButtons[ctrl.id] then
-                makeQuickButton(ctrl)
-            else
-                resetQuickButton(ctrl)
+            if not quickButtons[ctrl.id] then makeQuickButton(ctrl) end
+            local q = quickButtons[ctrl.id]
+            if q and not q.active then
+                q.active = true
+                applyQuickVisual(q, true)
+                if not getFuncIndex(ctrl.id) then addFuncItem(ctrl.id, ctrl.title) end
             end
         else
-            if quickButtons[ctrl.id] then
-                removeQuickButton(ctrl)
-            end
+            if quickButtons[ctrl.id] then removeQuickButton(ctrl) end
         end
-    else
-        ctrl.value = on
-        if ctrl.callback then ctrl.callback(on) end
     end
+    if ctrl.callback then ctrl.callback(on) end
     if not silent then showToast(on and "已添加" or "已移除") end
     if refreshSearchDots then refreshSearchDots() end
 end
@@ -966,7 +989,7 @@ local topPills = {
 
 task.spawn(function()
     while task.wait(1) do
-        TimePill.Text = os.date("!%H:%M", os.time() + 9 * 3600)
+        TimePill.Text = os.date("!%H:%M", os.time() + 8 * 3600)
     end
 end)
 
@@ -977,7 +1000,7 @@ end)
 
 ClearBtn.Activated:Connect(function()
     for _, ctrl in ipairs(Controls) do
-        if ctrl.type == "Toggle" and ctrl.value then
+        if ctrl.type == "Toggle" and (ctrl.value or quickButtons[ctrl.id]) then
             setFeature(ctrl, false, true)
         end
     end
@@ -1611,6 +1634,7 @@ local ColorTitle = Instance.new("TextLabel")
 ColorTitle.Position = UDim2.fromOffset(8, 0)
 ColorTitle.Size = UDim2.new(1, -52, 1, 0)
 ColorTitle.BackgroundTransparency = 1
+ColorTitle.BorderSizePixel = 0
 ColorTitle.Text = "调色"
 ColorTitle.TextColor3 = C.text
 ColorTitle.TextSize = 12
@@ -1867,6 +1891,7 @@ local CfgTitle = Instance.new("TextLabel")
 CfgTitle.Position = UDim2.fromOffset(8, 0)
 CfgTitle.Size = UDim2.new(1, -52, 1, 0)
 CfgTitle.BackgroundTransparency = 1
+CfgTitle.BorderSizePixel = 0
 CfgTitle.Text = "配置"
 CfgTitle.TextColor3 = C.text
 CfgTitle.TextSize = 12
@@ -2069,6 +2094,7 @@ local introFinished = false
 local pendingOpen = false
 local expanded = false
 local morphing = false
+local introTitle = ""
 
 local function updateSideControls()
     local h = Main.Size.Y.Offset
@@ -2251,6 +2277,7 @@ end
 local islandTouch, islandStart, islandMoved = nil, nil, false
 
 Island.InputBegan:Connect(function(input)
+    if not introFinished then return end
     if input.UserInputType == Enum.UserInputType.Touch
         or input.UserInputType == Enum.UserInputType.MouseButton1 then
         if islandTouch then return end
@@ -2323,12 +2350,12 @@ IntroText.Parent = Root
 local introTextGrad = Instance.new("UIGradient")
 introTextGrad.Color = themeSeq(math.random() * 3)
 introTextGrad.Parent = IntroText
-
 table.insert(labelGradients, {grad = introTextGrad, phase = math.random() * 10, speed = 0.5 + math.random() * 0.8})
 
 Main.Visible = false
 
 task.delay(2.5, function()
+    if introTitle ~= "" then IntroText.Text = introTitle end
     local targetPos = UDim2.new(0.5, 0, 0, 14 + IslandH / 2)
     local targetSize = UDim2.fromOffset(IslandW, IslandH)
     TweenService:Create(IntroBorder, TweenInfo.new(4.0, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut),
@@ -2342,13 +2369,12 @@ task.delay(2.5, function()
         {TextTransparency = 1}):Play()
     task.delay(4.0, function()
         introFinished = true
-        Island.Visible = true
-        IntroBorder.BackgroundTransparency = 1
         TweenService:Create(introStroke, TweenInfo.new(0.3), {Transparency = 1}):Play()
         task.delay(0.3, function()
             if IntroBorder then IntroBorder:Destroy() end
             if IntroOverlay then IntroOverlay:Destroy() end
             if IntroText then IntroText:Destroy() end
+            Island.Visible = true
             if pendingOpen then
                 pendingOpen = false
                 openMain()
@@ -2361,6 +2387,50 @@ local Library = {}
 
 function Library:Window(opts)
     opts = opts or {}
+    introTitle = opts.IntroText or ""
+
+    if opts.Icon or (opts.Title and opts.Title ~= "") then
+        local header = Instance.new("Frame")
+        header.Position = UDim2.fromOffset(12, 6)
+        header.Size = UDim2.fromOffset(110, 24)
+        header.BackgroundTransparency = 1
+        header.BorderSizePixel = 0
+        header.Parent = MainContent
+
+        local textX = 0
+        if opts.Icon then
+            local iconAsset = GetIconAsset(opts.Icon)
+            if iconAsset then
+                local iconLbl = Instance.new("ImageLabel")
+                iconLbl.Size = UDim2.fromOffset(20, 20)
+                iconLbl.Position = UDim2.fromOffset(0, 2)
+                iconLbl.BackgroundTransparency = 1
+                iconLbl.BorderSizePixel = 0
+                iconLbl.ImageColor3 = C.text
+                if ApplyIconTo(iconLbl, iconAsset) then
+                    iconLbl.Parent = header
+                    textX = 26
+                else
+                    iconLbl:Destroy()
+                end
+            end
+        end
+
+        if opts.Title and opts.Title ~= "" then
+            local titleLabel = Instance.new("TextLabel")
+            titleLabel.Position = UDim2.fromOffset(textX, 0)
+            titleLabel.Size = UDim2.new(1, -textX, 1, 0)
+            titleLabel.BackgroundTransparency = 1
+            titleLabel.BorderSizePixel = 0
+            titleLabel.Text = opts.Title
+            titleLabel.TextColor3 = C.text
+            titleLabel.TextSize = 15
+            titleLabel.Font = NOTIFY_FONT
+            titleLabel.TextXAlignment = Enum.TextXAlignment.Left
+            titleLabel.Parent = header
+        end
+    end
+
     if opts.ToggleKeybind then
         connect(UIS.InputBegan, function(input, gpe)
             if gpe then return end
@@ -2370,23 +2440,11 @@ function Library:Window(opts)
         end)
     end
 
-    if opts.AutoOpen == true then
+    if opts.AutoOpen ~= false then
         task.delay(0.5, function() if not expanded then openMain() end end)
     end
 
     local win = {}
-
-    if opts.HeaderImage then
-        HeaderImage.Image = opts.HeaderImage
-    end
-    if opts.HeaderText then
-        HeaderText.Text = opts.HeaderText
-    end
-
-    function win:SetHeader(image, text)
-        if image then HeaderImage.Image = image end
-        if text then HeaderText.Text = text end
-    end
 
     function win:Category(catOpts)
         catOpts = catOpts or {}
